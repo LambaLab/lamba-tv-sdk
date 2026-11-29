@@ -304,6 +304,17 @@
    },
    "description": "The face and voice of the people (lamba.json). { \"players\": true } lets Players show themselves too"
   },
+  "join": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "quiet": {
+     "type": "boolean",
+     "description": "true: an app that presents (slides, a talk). While someone joins, the picture they tap shows small in the join code's own corner spot, never a big banner over what is shown, and the code itself stays hidden until the Host shows it (Settings, Join code, Show now) and goes again once someone has joined. Pair it with Lamba.joinCard({ show: false, hold: recording }) on the screen."
+    }
+   },
+   "description": "How joining looks on the screen. Left out: the usual banner and code"
+  },
   "askName": {
    "type": "boolean",
    "description": "true: a Player is asked their first name once (Lamba keeps it for every app) before the remote, and the app reads it (Lamba.me(), the players' names). Left out or false: a Player goes straight to the remote and the app sees \"Player 1\", \"Player 2\". Ask only if the app shows names (a multiplayer game, scores, turns). Needs guests true"

@@ -6175,6 +6175,10 @@ function checkRules(m, dir) {
     if (!m.face || typeof m.face !== "object" || Array.isArray(m.face) || Object.keys(m.face).some(k => k !== "players") || (m.face.players !== undefined && typeof m.face.players !== "boolean")) say("face must be { \"players\": true } or { \"players\": false }");
     else if (m.face.players && (m.guests !== true || !(m.permissions || []).includes("video"))) say("face.players lets Players show their own face and voice: it needs guests true and the video permission");
   }
+  if (m.join !== undefined) {
+    if (!m.join || typeof m.join !== "object" || Array.isArray(m.join) || Object.keys(m.join).some(k => k !== "quiet") || (m.join.quiet !== undefined && typeof m.join.quiet !== "boolean")) say("join must be { \"quiet\": true or false }");
+    else if (m.join.quiet && m.guests !== true) say("join.quiet is for an app Players join: it needs guests true");
+  }
   if (m.askName !== undefined) { if (typeof m.askName !== "boolean") say("askName must be true or false"); else if (m.askName && m.guests !== true) say("askName asks a Player their name when they join: it needs guests true"); }
   // visitors: more people than the seats, who send a little and never wait (worker/sdk.js sdkVisMax, sdkVisRate)
   const vi = m.visitors;
