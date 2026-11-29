@@ -33,6 +33,7 @@
 //   --tag later names a recording's clips <id>-later-screen and so on (a live scenario's rig.record). --kinds start,screen,host,player,together,moment records only those (default: all of them; the player clip only for an app with Players).
 //   --name my-clip --caption "words" records ONE clip, clips/my-clip.mp4 with its poster, and leaves lamba.json alone. --players "Alex Morgan,Jamie Parker", --host "Taylor Brooks" and --guests 3 set the people.
 //   --live scenario.mjs --base http://127.0.0.1:8771  records against the real worker, the real screen page and the real Lamba remote (a local `wrangler dev`, Chrome, ffmpeg and Lamba's repository's tests/sdk-room.mjs),
+//   --camera film.y4m (or .mjpeg) with --live: the phones' camera plays that film instead of Chrome's test pattern (a camera app's real moment).
 //   for what the simulator cannot show; scenario.mjs exports default async rig => { ...; await rig.record(async () => { ...the clip... }) } (see docs/sdk/ASSETS.md).
 //   A tap whose element is not on that phone right now is skipped at once, so list the keys of every part of the app (the lobby's Ready, each round's move).
 import { createServer } from "node:http";
@@ -52,7 +53,7 @@ const PLACEHOLDERS = ["5bbbd22bc3f4b056ee767a62b8ec885c6766ba38d5e57b72da4918b33
 const args = process.argv.slice(2), flag = f => args.includes(f);
 const opt = k => { const i = args.indexOf(k); return i > -1 ? args[i + 1] : null; };
 const MAIN = opt("--main"), ONE = opt("--name"), ONECAP = opt("--caption"), HEADED = flag("--headed"), SECONDS = Math.max(6, Math.min(14, +opt("--seconds") || 10)), SCRIPT = opt("--script");
-const named = args.filter((a, i) => !a.startsWith("-") && !["--seconds", "--script", "--main", "--name", "--caption", "--kinds", "--tiles", "--group", "--tag", "--players", "--host", "--guests", "--live", "--base"].includes(args[i - 1]));
+const named = args.filter((a, i) => !a.startsWith("-") && !["--seconds", "--script", "--main", "--name", "--caption", "--kinds", "--tiles", "--group", "--tag", "--players", "--host", "--guests", "--live", "--base", "--camera"].includes(args[i - 1]));
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const say = (...a) => console.log(...a);
 const W = 540, H = 920, BG = "0x141416", FPS = 30;
@@ -287,7 +288,9 @@ async function recordLive(dir, browser, tmp) {
   tvPage.on("pageerror", e => errors.push("screen: " + e.message)); p.on("pageerror", e => errors.push("host: " + e.message));
   await tvPage.goto(BASE + "/?tv=0"); await tvPage.evaluate(([i, k]) => { localStorage.clear(); localStorage.setItem("lf-screen", JSON.stringify({ id: i, key: k })); localStorage.setItem("lf-device", "tv"); localStorage.setItem("lf-paired", "1"); localStorage.setItem("lf-on", "1"); }, [rm, key]);
   await tvPage.goto(BASE + "/?tv=1"); await wait(3500);
-  await tvPage.evaluate(() => { for (const i of ["fsHint", "tvmNote"]) { const h = document.getElementById(i); if (h) h.style.display = "none"; } document.documentElement.style.cursor = "none"; });
+  // the "Click for sound" pill (shell/health.js) and the full screen hint never show in a clip, on any load of the screen page
+  await tvCtx.addInitScript(() => { const css = () => { if (document.getElementById("lc-nohint") || !document.head) return; const s = document.createElement("style"); s.id = "lc-nohint"; s.textContent = "#lfSndHint,#fsHint,#tvmNote{display:none!important}"; document.head.appendChild(s); }; css(); document.addEventListener("DOMContentLoaded", css); });
+  await tvPage.evaluate(() => { for (const i of ["fsHint", "tvmNote", "lfSndHint"]) { const h = document.getElementById(i); if (h) h.style.display = "none"; } document.documentElement.style.cursor = "none"; });
   await p.goto(BASE + "/remote/login");
   await p.evaluate(([i, k, n]) => { localStorage.setItem("lf-lamba", JSON.stringify({ token: "dev:alice", until: Date.now() + 36e5, user: { email: "alice@test.local", name: n } })); localStorage.setItem("lf-key-" + i, k); localStorage.setItem("lf-screens", JSON.stringify([{ id: i, name: "Living room" }])); localStorage.setItem("lf-current", i); }, [rm, hostKey, nameOf]);
   await p.goto(BASE + "/remote/?pair=" + rm + "&open=" + id); await wait(2500);
@@ -516,7 +519,7 @@ if (!existsSync(join(dir, "lamba.json"))) { say("lamba clips: " + dir + " has no
 const tmp = mkdtempSync(join(tmpdir(), "lamba-clips-"));
 const server = await serve(), base = "http://127.0.0.1:" + server.address().port;
 let browser;
-try { browser = await chromium.launch({ headless: !HEADED, args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required"], ...(opt("--live") ? { channel: "chrome", args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights"] } : {}) }); }
+try { browser = await chromium.launch({ headless: !HEADED, args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required"], ...(opt("--live") ? { channel: "chrome", args: ["--mute-audio", "--autoplay-policy=no-user-gesture-required", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", ...(opt("--camera") ? ["--use-file-for-fake-video-capture=" + resolve(opt("--camera"))] : []), "--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights"] } : {}) }); }
 catch (e) { say("lamba clips: Chromium is not installed for Playwright. Run: npx playwright install chromium"); server.close(); process.exit(2); }
 let R;
 try { say("lamba clips: recording " + basename(dir) + (opt("--live") ? " live" : " in the simulator (about " + Math.round(SECONDS * 3 + 15) + " s)")); R = opt("--live") ? await recordLive(dir, browser, tmp) : await record(dir, base, browser, tmp); }

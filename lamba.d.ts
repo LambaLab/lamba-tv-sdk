@@ -728,6 +728,13 @@ interface LambaSDK {
   /** Phones of an app with files and a deck (Air Slides): open the same picker as the Add slides tile. Call it from a tap. */
   addSlides(): LambaSDK;
   drawn(): LambaSDK;
+  /** Screen page: a YouTube video laid over `el` by the screen's own page (a sealed page can't run YouTube's player). Call again after `el` moves; the same id only moves it. `null` takes it away. Needs "https://www.youtube-nocookie.com" in lamba.json outside. */
+  youtube: {
+    (el: Element | null, o?: { id: string; mute?: boolean; loop?: boolean; start?: number; fit?: "cover"; turn?: 0 | 90 | -90 }): LambaSDK;
+    play(): LambaSDK; pause(): LambaSDK; seek(seconds: number): LambaSDK; volume(v: number): LambaSDK;
+    /** "time" about every half second while it plays (t and d in seconds), "ended", or "error" (code 100 gone, 101 or 150 not allowed on other sites). */
+    on(fn: (e: { ev: "time" | "ended" | "error"; t: number; d: number; playing: boolean; code: number }) => void): LambaSDK;
+  };
   /** Staging only: a small plain object (3000 characters at most) to the staging log (wrangler tail, "tcltest 0000 app"), so a run on a real phone can be read afterwards. It goes nowhere on live. */
   report(o: { [k: string]: unknown }): LambaSDK;
   onSettings(fn: (settings: { [key: string]: SettingValue }, changed: string[]) => void): LambaSDK;

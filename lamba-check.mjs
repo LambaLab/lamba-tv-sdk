@@ -7620,6 +7620,10 @@ function checkFiles(o) {
       if (!perms.includes("ink")) say(f + ": uses Lamba.ink but lamba.json permissions does not include \"ink\" (add it: Lamba draws the pointers and the pen strokes)");
       if (!tvFiles.has(f)) say(f + ": Lamba.ink is for the screen page (the phone's own pad for pointing and drawing is Lamba's)");
     }
+    if (/\bLamba\s*\.\s*youtube\s*\(|\b[A-Za-z_$][\w$]*\s*\.\s*youtube\s*\(\s*[A-Za-z_$]/.test(code)) {
+      if (!(Array.isArray(m.outside) && m.outside.includes("https://www.youtube-nocookie.com"))) say(f + ": uses Lamba.youtube but lamba.json outside does not list \"https://www.youtube-nocookie.com\" (add it: the screen's page plays the video from there)");
+      if (!tvFiles.has(f)) say(f + ": Lamba.youtube is for the screen page (on the phone show the video's still picture, https://i.ytimg.com/vi/ID/hqdefault.jpg)");
+    }
     if (/\/x\/quotes\b/.test(code) && !perms.includes("markets")) say(f + ": asks /x/quotes for share prices but lamba.json permissions does not include \"markets\" (add it: Lamba's own cached price route, delayed 15 minutes, at most 6 symbols)");
     if (/\bLamba\s*\.\s*desktop\b|\b[A-Za-z_$][\w$]*\s*\.\s*desktop\s*\.\s*(can|pair|key|pinch|toPdf)\s*\(/.test(code)) {
       if (!perms.includes("desktop")) say(f + ": uses Lamba.desktop but lamba.json permissions does not include \"desktop\" (add it: Lamba pairs the helper app and only the Host's computer can use it)");
