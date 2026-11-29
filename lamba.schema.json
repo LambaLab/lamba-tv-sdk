@@ -475,6 +475,10 @@
    "type": "boolean",
    "description": "true: an app Players join where the Host plays too (a presenter, a player-host). Lamba keeps the app's phone page (view guest) running, out of sight, on the Host's phone: its Record key, hand pinch and anything else that page does for a Player work for the Host, while the Host keeps the copy of the screen, the tiles and the deck remote. The Host's messages are the Host's own (from \"owner\")."
   },
+  "deckRemote": {
+   "type": "boolean",
+   "description": "true: the Host's page shows the kit's deck remote (the copy of the screen, the keys, the strip of slides, the camera or touch switch, Add slides) BEFORE the app is on the screen, exactly as after Show, with Show on <screen> as the one primary bar; never a blank page. For an app whose screen page calls Lamba.video.live({ files: true, deck: true }) (Air Slides). The hand-gesture camera waits for Show."
+  },
   "hostCamera": {
    "type": "boolean",
    "description": "true: a camera app (Home Touch). The Host's main view is the app's own camera view (phone.html, view \"camera\": Lamba.track with Lamba.track.preview(el, { under: true })) in place of the copy of the screen, and Lamba shows that same camera live on the screen (Lamba.video, no Camera key) once the Host allows the camera. Needs permissions camera and video"

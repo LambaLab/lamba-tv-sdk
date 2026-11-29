@@ -6209,6 +6209,7 @@ function checkRules(m, dir) {
   // hostCamera: the Host's main view is the app's own camera view (phone.html, view "camera") and Lamba shows that camera live on the screen
   if (m.hostCamera !== undefined && typeof m.hostCamera !== "boolean") say("hostCamera must be true or false");
   if (m.hostPlays !== undefined && typeof m.hostPlays !== "boolean") say("hostPlays must be true or false");
+  if (m.deckRemote !== undefined && typeof m.deckRemote !== "boolean") say("deckRemote must be true or false");
   if (m.hostPlays === true && (!m.screens || !m.screens.phone || m.guests !== true)) say("hostPlays: the Host plays through the app's phone page (screens.phone, view guest), and only an app Players join (guests: true) has one");
   if (m.hostCamera === true) {
     const pm = Array.isArray(m.permissions) ? m.permissions : [];
