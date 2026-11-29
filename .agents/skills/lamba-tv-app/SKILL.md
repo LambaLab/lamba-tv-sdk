@@ -63,7 +63,11 @@ download is the last resort, only if every way to connect fails, and then you ex
 10. **Assets, then look at them.** Make `icon.svg` to the icon standard ([assets](https://lamba.tv/devs/docs/assets/#the-icon-standard)):
     a full-bleed gradient background, ONE descriptive scene that says what the app does, soft light and shadow, 2 or 3
     colours, no words or emoji, important parts in the middle 80%; draw it in the template's layers, then
-    `node lamba-icon.mjs --look <app>` and judge it at 48 px as a picky designer (redo it if you cannot tell what the app does). Then `card.svg` (exactly
+    `node lamba-icon.mjs --look <app>` and judge it at 48 px as a picky designer (redo it if you cannot tell what the app does).
+    **The default way is `node lamba-art.mjs "<one scene in one sentence>" <app>`**: free, painted in Lamba's own style, it writes the icon AND
+    `card.svg` and names them in `lamba.json` (`--icon`, `--card`, `--seed N` for another try; needs `node lamba-login.mjs` once; 12 pictures
+    a day). The subject: a hero subject doing something, in a place, at a time of day; never a film, game or character name, never "app
+    icon" or "logo", no words. Hand-draw only when it cannot run. Then `card.svg` (exactly
     320 x 180; what matters 12 units in from the edges), and the clips with posters (540 x 920, H.264, 6 to 14 s,
     captions of 60 characters or less). Templates: `templates/` here. Render or open each file and each poster, and say what you
     checked. Nothing else is asked for: Lamba draws the link preview, the app page shows clips and no screenshots, and

@@ -811,6 +811,8 @@ interface LambaSDK {
   onOpen(fn: (data: unknown) => void): LambaSDK;
   /** Part, on the Host's phone: back to the settings home and shut the sheet, so the copy of the screen is in view (an editor's Done). { send: true } also sends what waits, as the Send button does. */
   close(o?: { send?: boolean }): LambaSDK;
+  /** Part, on the Host's phone only: sends what waits to the screen now and leaves the sheet open, as the Send button does (an editor's Live switch). Call it after Lamba.change(); throttle bursts (about every 250 ms). Lamba.close({ send: true }) does the same and also shuts the sheet. */
+  commit(): LambaSDK;
   /** Part, or the screen's copy on the Host's phone: the words under a settings tile whose value is "app", at most 40 characters. */
   describe(group: string, text: string): LambaSDK;
   /** Screen: where the movable parts of the picture are now (screen widths; w, h before turning; r in degrees), so the phone's copy of the screen shows handles to move, size and turn them. A "transforms" setting holds the result. */

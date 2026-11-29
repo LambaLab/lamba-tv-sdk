@@ -434,10 +434,11 @@
      "video",
      "ink",
      "recording",
-     "desktop"
+     "desktop",
+     "markets"
     ]
    },
-   "description": "What the app may ask for: sound, camera, motion, country, microphone, video, ink, recording, desktop. \"camera\": the picture never leaves the phone (Lamba.track). \"video\": Lamba shows a live camera or screen picture on the screen (Lamba.video.live), only after a tap on Lamba's own button. \"ink\": Lamba draws phone pointers and pen strokes over the screen (Lamba.ink.live), with its own pad on the phones"
+   "description": "What the app may ask for: sound, camera, motion, country, microphone, video, ink, recording, desktop, markets. \"camera\": the picture never leaves the phone (Lamba.track). \"video\": Lamba shows a live camera or screen picture on the screen (Lamba.video.live), only after a tap on Lamba's own button. \"ink\": Lamba draws phone pointers and pen strokes over the screen (Lamba.ink.live), with its own pad on the phones"
   },
   "outside": {
    "type": "array",
@@ -966,6 +967,10 @@
               "app": {
                "type": "string",
                "pattern": "^[a-z][a-z0-9-]{0,23}$"
+              },
+              "full": {
+               "const": true,
+               "description": "the part takes the whole phone screen from the start (as Lamba.fill(true)): it opens with one short fade, no sheet sliding under it"
               }
              }
             },
@@ -1483,6 +1488,12 @@
      "maxLength": 24,
      "pattern": "^(?![\\s\\S]*[\\u2013\\u2014])(?![\\s\\S]*\\b[rR][aA][iI][nN][bB][oO][wW]\\b)[\\s\\S]*\\S[\\s\\S]*$",
      "description": "Words people read: at most 24 characters, no en or em dash"
+    },
+    "group": {
+     "type": "string",
+     "maxLength": 20,
+     "pattern": "^(?![\\s\\S]*[\\u2013\\u2014])(?![\\s\\S]*\\b[rR][aA][iI][nN][bB][oO][wW]\\b)[\\s\\S]*\\S[\\s\\S]*$",
+     "description": "Words people read: at most 20 characters, no en or em dash"
     },
     "picture": {
      "$ref": "#/$defs/picture"

@@ -317,7 +317,11 @@ Work in this order and do not skip a step:
    https://lamba.tv/devs/docs/assets/#the-icon-standard: a full-bleed gradient background, ONE descriptive scene that says what the
    app does, soft light and shadow, 2 or 3 colours, no words or emoji, clear at 48 px and rich at 512 px; never a flat glyph on a plain
    colour; look at it with `node lamba-icon.mjs --look <app>`), `card.svg` (exactly 320 x 180, anything that matters 12 units
-   in from the edges), and the 6 to 10 clips with their `-poster.webp` (540 x 920, H.264, 6 to 14 s, captions of at most 60
+   in from the edges). **Default: do not hand-draw them.** Run `node lamba-art.mjs "<one scene, one sentence: a hero subject doing
+   something, in a place, at a time of day>" <app>` (free, Lamba's own style, makes BOTH `icon.svg` and `card.svg` and names them in
+   `lamba.json`; `--icon`, `--card`, `--seed N` for another try; connect once with `node lamba-login.mjs`; 12 pictures a day). Never
+   name a film, game or character in the subject, never write "app icon" or "logo", no words in the picture. Draw SVG by hand only if
+   `lamba-art.mjs` cannot run (not connected, over the day's limit), and the 6 to 10 clips with their `-poster.webp` (540 x 920, H.264, 6 to 14 s, captions of at most 60
    characters). Lamba makes the link preview picture itself, and the app page shows clips, not screenshots: make nothing
    else, and never add a manifest field for a picture. Templates: `.claude/skills/lamba-tv-app/templates/`. Open the icon
    and card (render them), look at every poster, and say what you checked.

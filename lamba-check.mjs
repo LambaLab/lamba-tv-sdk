@@ -6056,7 +6056,7 @@ const nameProblem = v => typeof v !== "string" || !v.trim() ? "Give it a name."
 // what the host keeps for itself in every app's settings (the frame round the app, and its brightness)
 const HOST_KEYS = ["frame", "frc", "fw", "mw", "matc", "fday", "fown", "fall", "bright", "pc"];   // pc: the Host lets Players change the settings of the groups marked "players": true
 const TYPES = ["choice", "switch", "number", "text", "list", "colour", "colours", "strokes", "transforms", "photo"];
-const PERMISSIONS = ["sound", "camera", "motion", "country", "microphone", "video", "ink", "recording", "desktop"];   // ink: phone pointers and drawing over the screen (Lamba.ink.live); camera: the picture never leaves the phone; video: a live picture shown on the screen (Lamba.video.live)
+const PERMISSIONS = ["sound", "camera", "motion", "country", "microphone", "video", "ink", "recording", "desktop", "markets"];   // markets: share prices from Lamba's own cached route /x/quotes (worker/markets.js; Home Board Stocks); ink: phone pointers and drawing over the screen (Lamba.ink.live); camera: the picture never leaves the phone; video: a live picture shown on the screen (Lamba.video.live)
 const AGES = ["all", "7+", "13+"];
 // the app's shelf on the phone and the showcase (optional for now; the listing on /devs asks for it)
 const CATEGORIES = ["games", "party", "kids", "learning", "art", "music", "clocks", "calm", "photos", "sports", "tools"];
@@ -6372,7 +6372,7 @@ function checkSettings(m, dir, say, str, file) {
       if (!Array.isArray(c) || !c.length || c.length > 120) { say(w + ".choices must be a list of 1 to 120"); return []; }
       c.forEach((x, i) => {
         if (!x || typeof x !== "object" || !(typeof x.id === "number" || (typeof x.id === "string" && (CHOICE.test(x.id) || (hex && HEX.test(x.id)))))) say(w + ".choices[" + i + "].id must be " + (hex ? "a colour (#rrggbb)" : "a number or short text"));
-        str(x && x.name, 40, w + ".choices[" + i + "].name"); str(x && x.sub, 90, w + ".choices[" + i + "].sub", true); str(x && x.short, 24, w + ".choices[" + i + "].short", true);
+        str(x && x.name, 40, w + ".choices[" + i + "].name"); str(x && x.sub, 90, w + ".choices[" + i + "].sub", true); str(x && x.short, 24, w + ".choices[" + i + "].short", true); str(x && x.group, 20, w + ".choices[" + i + "].group", true);
         checkPicture(x && x.picture, dir, say, w + ".choices[" + i + "].picture", file);
       });
       const ids = c.map(x => x && x.id); if (new Set(ids).size !== ids.length) say(w + ".choices: each id once");
@@ -6475,7 +6475,7 @@ function checkSettings(m, dir, say, str, file) {
       const v = w + ".parts[" + j + "]";
       if (!p || typeof p !== "object") { say(v + " must be an object"); return; }
       str(p.label, 24, v + ".label");
-      if (p.app !== undefined) { if (typeof p.app !== "string" || !GROUP.test(p.app)) say(v + ".app must be the part's key (small letters)"); else if (pk.has(p.app)) say(v + ": " + p.app + " twice"); pk.add(p.app); if (!(m.screens && m.screens.phone)) say(v + ": an app part needs screens.phone"); return; }
+      if (p.app !== undefined) { if (typeof p.app !== "string" || !GROUP.test(p.app)) say(v + ".app must be the part's key (small letters)"); else if (pk.has(p.app)) say(v + ": " + p.app + " twice"); pk.add(p.app); if (p.full !== undefined && p.full !== true) say(v + ".full must be true or left out (the part opens full screen at once)"); if (!(m.screens && m.screens.phone)) say(v + ": an app part needs screens.phone"); return; }
       // { "label": "Photos", "photos": [{ "setting": "left", "label": "Left" }, { "setting": "right", "label": "Right" }] }: 2 to 4 photo
       // slots side by side in one part (shell/sdk/photo-host.js slots), each with Lamba's picker, crop, replace and remove
       if (p.photos !== undefined) {
@@ -7616,6 +7616,7 @@ function checkFiles(o) {
       if (!perms.includes("ink")) say(f + ": uses Lamba.ink but lamba.json permissions does not include \"ink\" (add it: Lamba draws the pointers and the pen strokes)");
       if (!tvFiles.has(f)) say(f + ": Lamba.ink is for the screen page (the phone's own pad for pointing and drawing is Lamba's)");
     }
+    if (/\/x\/quotes\b/.test(code) && !perms.includes("markets")) say(f + ": asks /x/quotes for share prices but lamba.json permissions does not include \"markets\" (add it: Lamba's own cached price route, delayed 15 minutes, at most 6 symbols)");
     if (/\bLamba\s*\.\s*desktop\b|\b[A-Za-z_$][\w$]*\s*\.\s*desktop\s*\.\s*(can|pair|key|pinch|toPdf)\s*\(/.test(code)) {
       if (!perms.includes("desktop")) say(f + ": uses Lamba.desktop but lamba.json permissions does not include \"desktop\" (add it: Lamba pairs the helper app and only the Host's computer can use it)");
       if (tvFiles.has(f)) say(f + ": Lamba.desktop is for the Host's phone page on a computer (the screen never presses keys)");
@@ -7989,6 +7990,7 @@ async function checkUpload(bytes, o) {
   notes.push("Age: " + (m.age === "all" ? "all ages" : m.age || "not given"));
   notes.push((m.permissions || []).length ? "Asks for: " + m.permissions.join(", ") : "Asks for nothing (no sound, camera, motion, microphone or country)");
   if ((m.permissions || []).includes("microphone")) { const mm = micModes({ paths: files.map(f => f.path), text }); notes.push("Microphone: " + (mm.length ? mm.join(", ") : "declared, but no use found")); }
+  if ((m.permissions || []).includes("markets")) notes.push("Markets: asks Lamba's own cached price route (/x/quotes, one to six symbols, delayed 15 minutes); prices are only shown, never advice");
   if ((m.permissions || []).includes("video")) notes.push("Video: shows a live camera or screen picture on the screen, only after a person taps Lamba's own button" + ((m.category === "kids" || (m.categories || []).includes("kids")) ? " (a kids app: Players' video is off until the Host turns it on)" : ""));
   if ((m.permissions || []).includes("desktop")) notes.push("Desktop: on the Host's own computer, the free Lamba helper app moves Keynote and PowerPoint slides (next, previous, first, last) and saves a deck as a PDF, only after the Host pairs it; nothing else");
   if ((m.permissions || []).includes("ink")) notes.push("Ink: phones can point and draw over the screen with Lamba's own pad, and the Host can clear it");

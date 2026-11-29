@@ -10,19 +10,46 @@
 // so the icon stays light on phones (about 20 to 40 KB); without it the art goes in as it is.
 // --look needs Playwright (npm install && npx playwright install chromium, the same as lamba-test.mjs).
 //   node lamba-check.mjs my-app    warns when an icon is flat, one bare glyph, has words, too many colours, lines that vanish small, or is heavy.
-import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync, realpathSync } from "node:fs";
 import { join, resolve, extname, basename, dirname } from "node:path";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 
 const args = process.argv.slice(2), opt = k => { const i = args.indexOf(k); return i > -1 ? args[i + 1] : null; };
 const named = args.filter((a, i) => !a.startsWith("-") && !["--out"].includes(args[i - 1]));
 const say = (...a) => console.log(...a);
 export const ICON_PX = 384, ICON_MAX = 50000;
 
-if (args.includes("--look")) await look(named[0] ? resolve(named[0]) : process.cwd());
-else make();
+
+// painted art as a light picture inside an SVG (the icon here, the card in lamba-art.mjs): a JPEG made with ffmpeg, cropped from the middle to w x h
+// (never stretched), its quality stepping down until the whole SVG is under max bytes. Without ffmpeg the art goes in as it is.
+// svgOf(bytes, mime) wraps the picture. Returns { svg, made }.
+export function paintedSvg(pic, w, h, max, svgOf) {
+  const type = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" }[extname(pic).toLowerCase()];
+  let bytes = readFileSync(pic), mime = type, made = false, svg = svgOf(bytes, mime);
+  const FF = ffmpeg();
+  if (FF) {
+    const tmp = mkdtempSync(join(tmpdir(), "lamba-icon-")), out = join(tmp, "p.jpg");
+    for (const q of [3, 4, 5, 6, 8]) {
+      try {
+        execFileSync(FF, ["-y", "-loglevel", "error", "-i", pic, "-vf", "scale=" + w + ":" + h + ":force_original_aspect_ratio=increase,crop=" + w + ":" + h, "-frames:v", "1", "-q:v", String(q), out]);
+        bytes = readFileSync(out); mime = "image/jpeg"; made = true; svg = svgOf(bytes, mime);
+      } catch (e) { break; }
+      if (svg.length <= max) break;
+    }
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  return { svg, made };
+}
+// the icon: the art edge to edge (slice: cropped from the middle, never stretched), a soft light from the top, a gentle shade at the edges
+export const iconWrap = (bytes, mime) => '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 120 120">'
+  + '<defs><radialGradient id="l" cx="50%" cy="0%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
+  + '<radialGradient id="v" cx="50%" cy="50%" r="72%"><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></radialGradient></defs>'
+  + '<image width="120" height="120" preserveAspectRatio="xMidYMid slice" xlink:href="data:' + mime + ';base64,' + bytes.toString("base64") + '"/>'
+  + '<rect width="120" height="120" fill="url(#l)"/><rect width="120" height="120" fill="url(#v)"/></svg>\n';
+export const iconFromPicture = pic => paintedSvg(pic, ICON_PX, ICON_PX, ICON_MAX, iconWrap);
 
 function make() {
   const pic = named[0], dir = named[1] ? resolve(named[1]) : existsSync("lamba.json") ? process.cwd() : null;
@@ -31,24 +58,8 @@ function make() {
       + "Or draw the icon as SVG (templates/icon-template.svg in the skill shows the layers), then look at it:\n  node lamba-icon.mjs --look my-app");
     process.exit(2);
   }
-  const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" }, type = MIME[extname(pic).toLowerCase()];
-  if (!type) { say("lamba icon: a png, jpg or webp picture please (" + basename(pic) + ")"); process.exit(2); }
-  let bytes = readFileSync(pic), mime = type, made = false;
-  const FF = ffmpeg();
-  if (FF) {
-    const tmp = mkdtempSync(join(tmpdir(), "lamba-icon-")), out = join(tmp, "p.jpg");
-    try {
-      execFileSync(FF, ["-y", "-loglevel", "error", "-i", pic, "-vf", "scale=" + ICON_PX + ":" + ICON_PX + ":force_original_aspect_ratio=increase,crop=" + ICON_PX + ":" + ICON_PX, "-frames:v", "1", "-q:v", "3", out]);
-      bytes = readFileSync(out); mime = "image/jpeg"; made = true;
-    } catch (e) {}
-    rmSync(tmp, { recursive: true, force: true });
-  }
-  // the art edge to edge (slice: cropped from the middle, never stretched), a soft light from the top, a gentle shade at the edges
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 120 120">'
-    + '<defs><radialGradient id="l" cx="50%" cy="0%" r="75%"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
-    + '<radialGradient id="v" cx="50%" cy="50%" r="72%"><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".22"/></radialGradient></defs>'
-    + '<image width="120" height="120" preserveAspectRatio="xMidYMid slice" xlink:href="data:' + mime + ';base64,' + bytes.toString("base64") + '"/>'
-    + '<rect width="120" height="120" fill="url(#l)"/><rect width="120" height="120" fill="url(#v)"/></svg>\n';
+  if (![".png", ".jpg", ".jpeg", ".webp"].includes(extname(pic).toLowerCase())) { say("lamba icon: a png, jpg or webp picture please (" + basename(pic) + ")"); process.exit(2); }
+  const { svg, made } = iconFromPicture(pic);
   const out = resolve(opt("--out") || (dir ? join(dir, "icon.svg") : "icon.svg"));
   writeFileSync(out, svg);
   say("lamba icon: wrote " + out + " (" + Math.round(svg.length / 1024) + " KB): the art edge to edge" + (made ? ", a " + ICON_PX + " px copy" : "") + ", with a soft light and shade.");
@@ -56,7 +67,7 @@ function make() {
   say("Now look at it small: node lamba-icon.mjs --look" + (dir ? " " + basename(dir) : "") + ". At 48 px you must still see what the app does. In lamba.json: \"icon\": \"icon.svg\".");
 }
 
-function ffmpeg() {
+export function ffmpeg() {
   const ok = b => { try { execFileSync(b, ["-version"], { stdio: "ignore" }); return true; } catch (e) { return false; } };
   if (ok("ffmpeg")) return "ffmpeg";
   try { const b = createRequire(join(process.cwd(), "x.js"))("ffmpeg-static"); if (b && ok(b)) return b; } catch (e) {}
@@ -82,3 +93,7 @@ async function look(dir) {
   await p.screenshot({ path: out, fullPage: true }); await b.close();
   say("lamba icon: wrote " + out + ": your icon at 48, 120 and 512 px, on light and dark. Open it and ask: at 48 px, can you tell what the app does?");
 }
+
+const real = f => { try { return realpathSync(f); } catch (e) { return resolve(f); } };
+const main = !!process.argv[1] && real(fileURLToPath(import.meta.url)) === real(process.argv[1]);   // run as a command (not imported by lamba-art.mjs), also through a linked folder (/tmp on a Mac)
+if (main) { if (args.includes("--look")) await look(named[0] ? resolve(named[0]) : process.cwd()); else make(); }
