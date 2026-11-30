@@ -6139,7 +6139,7 @@ function checkRules(m, dir) {
   if (m.tint !== undefined && !((typeof m.tint === "string" && HEX.test(m.tint)) || (Array.isArray(m.tint) && m.tint.length === 2 && m.tint.every(c => typeof c === "string" && HEX.test(c))))) say("tint must be a colour (#rrggbb) or two of them");
   // the moving clips on the app's page: [file, caption] or [file, caption, role], clips/<file>.mp4 and clips/<file>-poster.webp.
   // 6 to 10, and between them every role the app has: the screen, the Host's phone, a Player's phone (an app with Players), the room together, plus more real moments
-  if (m.clips === undefined && m.stagingOnly === true) { /* an app still on staging: clips come before it is published */ }
+  if (m.clips === undefined && (m.stagingOnly === true || m.adminOnly === true)) { /* an app still on staging, or live for Lamba's admins only: its clips come before everyone sees it */ }
   else if (!Array.isArray(m.clips) || m.clips.length < CLIPS_MIN) say("clips: at least " + CLIPS_MIN + " [file, caption, role] (the screen, the Host's phone, a Player's phone and the room together; design rules: Clips, node lamba-clips.mjs)");
   else if (m.clips.length > CLIPS_MAX) say("clips: at most " + CLIPS_MAX);
   else {
@@ -6204,7 +6204,7 @@ function checkRules(m, dir) {
   else m.outside.forEach(o => { if (!/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(:\d+)?$/i.test(o || "")) say("outside: " + o + " must be https://host (no path)"); });
   if (m.split !== undefined && m.split !== "tall" && m.split !== "letterbox") say("split must be \"tall\" (the screen page gets a half's own tall shape in a split screen and reads Lamba.layout) or \"letterbox\" (the default: the whole 16:9 page scaled into the half)");
   if (m.frame !== undefined && m.frame !== "none") say("frame must be \"none\" (the app starts without a frame; the Host can still pick one)");
-  for (const k of ["stagingOnly", "notInDemo", "listed", "liveCard", "music", "home", "business", "workspace"]) if (m[k] !== undefined && typeof m[k] !== "boolean") say(k + " must be true or false");
+  for (const k of ["stagingOnly", "adminOnly", "notInDemo", "listed", "liveCard", "music", "home", "business", "workspace"]) if (m[k] !== undefined && typeof m[k] !== "boolean") say(k + " must be true or false");
   if (m.home === true && kidsOf(m)) say("home: a kids app never switches things in a house (take \"home\" out or make the app for another category)");
   // hostCamera: the Host's main view is the app's own camera view (phone.html, view "camera") and Lamba shows that camera live on the screen
   if (m.hostCamera !== undefined && typeof m.hostCamera !== "boolean") say("hostCamera must be true or false");
@@ -6465,6 +6465,9 @@ function checkSettings(m, dir, say, str, file) {
     if (typeof g.key !== "string" || !GROUP.test(g.key)) say(w + ".key must be small letters, digits or dashes"); if (seen.has(g.key)) say(w + ".key " + g.key + " twice"); seen.add(g.key);
     if (HOST_GROUPS.includes(g.key)) say(w + ".key " + g.key + " is kept for the host");
     str(g.label, 24, w + ".label");
+    if (g.sendBar !== undefined && typeof g.sendBar !== "boolean") say(w + ".sendBar must be true or false");
+    if (g.tile !== undefined && typeof g.tile !== "boolean") say(w + ".tile must be true or false"); else if (g.tile === false && g.players !== undefined && g.players !== false) say(w + ".tile: a group with no tile cannot be for Players");
+    if (g.quiet !== undefined && typeof g.quiet !== "boolean") say(w + ".quiet must be true or false"); else if (g.quiet === true && g.players !== undefined && g.players !== false) say(w + ".quiet: a group with no tile cannot be for Players");
     // "players": true: the Player's phone gets this group as a tile too (the same picture tiles), as far as the Host allows
     // "players": "own": each Player's OWN settings (their animal, their colour): kept per person, never shared, the screen hears them per Player
     if (g.players !== undefined && typeof g.players !== "boolean" && g.players !== "own") say(w + ".players must be true (one value every Player and the Host share), \"own\" (each Player's own value) or left out");
@@ -6522,7 +6525,7 @@ function registryEntry(m0) {
   const e = JSON.parse(JSON.stringify(m));   // controls: the Host's "Play with" and each Player's "How I play" are ordinary settings from here on
   delete e.lamba; delete e.$schema;
   e.askName = m.askName === true;
-  e.clips = m.clips || []; e.listed = m.listed !== false; e.stagingOnly = m.stagingOnly === true; e.notInDemo = m.notInDemo !== false; e.liveCard = m.liveCard === true; if (m.business === true) e.business = true; if (m.workspace === true) e.workspace = true;
+  e.clips = m.clips || []; e.listed = m.listed !== false; e.stagingOnly = m.stagingOnly === true; e.adminOnly = m.adminOnly === true; e.notInDemo = m.notInDemo !== false; e.liveCard = m.liveCard === true; if (m.business === true) e.business = true; if (m.workspace === true) e.workspace = true;
   // the settings a Player may change (the parts of the groups marked "players": true), for the room to check a Player's change
   e.playerKeys = ((m.settings || {}).groups || []).filter(g => g && g.players === true).flatMap(g => (g.parts || []).flatMap(partKeys)).filter((k, i, a) => a.indexOf(k) === i);
   // the settings each Player keeps for themselves (the parts of the groups marked "players": "own"): the room keeps them per person
@@ -7985,6 +7988,7 @@ async function checkUpload(bytes, o) {
     // on upload to Lamba it stops the version; the kit's own check and the simulator only warn (the starter has them)
     if (placeholder) { if (opt.server) say("Replace the starter's placeholder clips with clips of your own app."); else warn = "Replace the starter's placeholder clips with clips of your own app before you upload."; }
   }
+  if (m.adminOnly !== undefined) say("adminOnly: leave it out (only Lamba's own apps choose this)");
   if (m.stagingOnly !== undefined) say("stagingOnly: leave it out (an app from outside Lamba is listed once it is approved)");
   if (m.listed === false) say("listed: leave it out (an approved app is listed for everyone)");
   if (m.workspace !== undefined) say("workspace: leave it out (only Lamba's own apps choose this)");
@@ -8036,7 +8040,7 @@ async function kitNotice(base) {
 // ---------- the command ----------
 // node lamba-check.mjs [folder ...]   with no folder: every folder here that has a lamba.json (or this one)
 // Each folder is checked as Lamba's server checks the zip you upload: the same code (above), on the same files.
-const RESERVED = ["admin","alarm","app","apps","aquarium","art","aura","balloons","bowling","cheetah","chess","clock","colour","control","countdown","developers","devs","draw","draw-along","fireplace","flip","gallery","graffiti","home","lamba","mini-golf","motion-lab","neon","now-playing","paper","photos","ping-pong","pool","quotes","registry","remote","sdk","sdk-air-slides","sdk-air-touch","sdk-candles","sdk-draw","sdk-frames","sdk-hello","sdk-home-board","sdk-meeting-room","sdk-movecheck","sdk-party-pack","sdk-roommic","sdk-showme","shell","stopwatch","tictactoe","timers","tracking-lab","welcome","window","winter-window","write-along","x","youtube"];
+const RESERVED = ["admin","alarm","app","apps","aquarium","art","aura","balloons","bowling","cheetah","chess","clock","colour","control","countdown","developers","devs","draw","draw-along","fireplace","flip","gallery","graffiti","home","lamba","mini-golf","motion-lab","neon","now-playing","paper","photos","ping-pong","pool","quotes","registry","remote","sdk","sdk-advent","sdk-air-slides","sdk-air-touch","sdk-candles","sdk-draw","sdk-frames","sdk-hello","sdk-home-board","sdk-meeting-room","sdk-movecheck","sdk-party-pack","sdk-roommic","sdk-showme","shell","stopwatch","tictactoe","timers","tracking-lab","welcome","window","winter-window","write-along","x","youtube"];
 const SKIP = n => n === "node_modules" || n.startsWith(".");   // .lamba/ (the key) is hidden, so never in a zip
 const SECRET = p => /(^|\/)\.lamba(\/|$)/.test(p);   // hidden files and folders stay out of an app's zip
 function walk(dir) {

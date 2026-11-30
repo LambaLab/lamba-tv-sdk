@@ -462,6 +462,9 @@
   "stagingOnly": {
    "type": "boolean"
   },
+  "adminOnly": {
+   "type": "boolean"
+  },
   "notInDemo": {
    "type": "boolean"
   },
@@ -941,6 +944,18 @@
           "maxLength": 24,
           "pattern": "^(?![\\s\\S]*[\\u2013\\u2014])(?![\\s\\S]*\\b[rR][aA][iI][nN][bB][oO][wW]\\b)[\\s\\S]*\\S[\\s\\S]*$",
           "description": "Words people read: at most 24 characters, no en or em dash"
+         },
+         "sendBar": {
+          "type": "boolean",
+          "description": "false: while this group is open the start page hides its Send to screen bar (one primary button only), for panels whose changes save at once from their own header, like a page behind a PIN"
+         },
+         "tile": {
+          "type": "boolean",
+          "description": "false: no tile in the Host's drawer; the group opens from your own page (Lamba.open(group, part)) and from its address, in the same sheet with the same header and back. For the pages behind a panel of yours, like the rows of a PIN-locked panel"
+         },
+         "quiet": {
+          "type": "boolean",
+          "description": "true: no tile in the Host's drawer; the group opens only when your page calls Lamba.open(group, part), for example from a page behind a PIN"
          },
          "players": {
           "enum": [

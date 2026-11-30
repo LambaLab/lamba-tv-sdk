@@ -619,7 +619,7 @@ interface LambaVideo {
   /** the screen page of a deck: show page n (0 based). The room believes only this page in a deck. */
   page(n: number): LambaSDK;
   /** a deck on a computer used as the screen: Lamba draws "Choose slides on this computer" (and a drop anywhere, and a quiet Add slides) over your page; leave room for the button as { x, y, w, h } in 0..1 of the page, or null to take it back. Nothing is drawn on a TV browser or a touch screen. */
-  pickSlot(r: { x: number; y: number; w: number; h: number } | null): LambaSDK;
+  pickSlot(r: { x: number; y: number; w: number; h: number } | null, own?: boolean): LambaSDK;
   /** a phone page: a small data picture of page n of the deck, or "" */
   thumb(n: number): Promise<string>;
   live(o?: { from?: "camera" | "screen" | "any"; senders?: 1 | 2 | 3 | 4 | 5 | 6; heads?: boolean; files?: boolean; /** with files: the Host's phone adds a deck (a PDF, pictures, a Google Slides link); the room keeps the pages and only this screen page moves them (page(n)); Lamba draws the remote (big keys, count, strip, video bar) on every phone. With files false and from "screen": the keys of Present from my computer. */ deck?: boolean; /** a deck's transition when a page changes: "none" (default), "fade", "slide" or "zoom" */ transition?: "none" | "fade" | "slide" | "zoom"; /** true: Lamba draws the live picture UNDER your page, and your page is transparent where it draws nothing (leave the page background out), so you can draw over the picture (a glow, a ring). Your page never gets a pixel of it. */ under?: boolean; /** true (with deck): the Host can show their own face over the pages as a circle or a rounded square with a shadow, and their voice with it; the Host and the Players move it. Lamba draws the Host's "Show me on the screen" switch and the Mic switch. */ face?: boolean; /** false: the Host's voice never plays on this screen (the Host is in the room), it goes to people who are away and to someone watching */ speaker?: boolean; /** true: a Player keeps your own remote (phone.html) while video is live, instead of the copy of the screen; Lamba's Camera key stands at the foot below it. Use it when the remote is the camera view (Lamba.track.preview). */ own?: boolean; big?: boolean; audio?: boolean; /** the phone's first camera: "front" (default, a face, mirrored) or "back" (a whiteboard, a page) */ camera?: "front" | "back" } | false): Promise<"on" | "none" | "off">;
@@ -771,7 +771,17 @@ interface LambaSDK {
   /** Screen: what an action's tile says now (Start becomes Pause): label (24 at most), icon (an SVG in the app's folder), off (greyed). The Host's phone reads it from its copy of the screen. */
   action(key: string, state: { label?: string; icon?: string; off?: boolean }): LambaSDK;
   /** Phones: { name } the person chose, never an email. null on the screen or when no name was given. */
-  me(): { name: string } | null;
+  me(): { name: string; as?: string } | null;
+  /** A Player's phone: the tag of the personal join link they came by (Lamba.joinLink, Lamba.joinQr), else "". */
+  as: string;
+  /** The Host's phone: the personal join link of one tag you choose ("k1", never a name). The same join as Share (a Player, no account, no picking); the Player's page reads the tag as Lamba.as. The address is stable, cannot be guessed and lasts 60 days from the last time you asked. error: "not allowed" (a Player's page), "tag", "many" (24 tags at most), "demo", "away", "slow". stop: true ends that tag's link. */
+  /** A part page of the Host's settings: ONE small button at the right end of its panel header, level with the back chevron and the title (never a tile or a big button among the rows). fn runs on a tap; headerAction(null) removes it. */
+  headerAction(o: { label: string; disabled?: boolean } | null, fn?: () => void): LambaSDK;
+  joinLink(o: { as: string; stop?: boolean }): Promise<{ url: string; error?: string; ok?: boolean }>;
+  /** The Host's phone: the same personal link as a QR picture, an SVG string drawn by Lamba, to print on a card. */
+  joinQr(o: { as: string }): Promise<{ url: string; svg?: string; error?: string }>;
+  /** The Host's phone: shut photo settings until a time ({ setting: ms since 1970 | 0 until you let go }; a setting left out is open). The room refuses a shut setting's picture to the Players and the screen (the Host's own phone still sees it), so its address in Lamba.settings tells them nothing. Send the whole map each time. */
+  holdPhotos(map: { [setting: string]: number }): Promise<{ ok?: boolean; error?: string }>;
   /** A paid app (lamba.json price, subscription or products): what this household owns, the same on every screen and phone; null for an app with nothing to sell. */
   purchases: LambaPurchases | null;
   onPurchases(fn: (p: LambaPurchases | null) => void): LambaSDK;
