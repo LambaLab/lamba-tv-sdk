@@ -426,6 +426,10 @@ declare var LambaArcade: {
   path(def: { path?: number[] }, t: number): { vx: number; vy: number };
   /** rows [start, end, gap, type, overrides] in seconds. */
   waves(o: { level: Array<[number, number, number, string, { [k: string]: any }?]>; types?: { [name: string]: { [k: string]: any } }; width?: number | (() => number); spawn?(def: any): void }): { update(dt: number): any[]; time(): number; done(): boolean; length(): number; reset(): void };
+  /** What a hit looks like, never a blinking sprite: one white flash, then a safe time in a bubble whose ring drains. */
+  guard(o?: { flash?: number; safe?: number }): { hit(): boolean; update(dt: number): any; flashing(): boolean; isSafe(): boolean; left(): number; fraction(): number; reset(): any };
+  /** Draws the safe bubble: a glow in a colour and a ring that drains (fraction 1 to 0). */
+  bubble(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, colour: string, fraction: number): void;
   screens(o: { [name: string]: (from: string) => void }): { go(name: string): any; is(name: string): boolean; get(): string; on(fn: (name: string, from: string) => void): any };
   score(o?: { onChange?(score: number, added: number): void }): { add(n: number): number; get(): number; set(n: number): void; reset(): void; best(): number };
 };
@@ -566,8 +570,8 @@ interface LambaFloorKit {
   readonly state: string; readonly camera: "front" | "back"; readonly ready: boolean; readonly latest: LambaFloorFrame | null; readonly cutout: boolean;
   /** The floor in the camera's picture (shell/sdk/floor-ground.js; load it with `<script src="../../shell/sdk/floor-ground.js">`): the horizon from the phone's tilt, picture point to floor point in metres and back. See `LambaFloorGround`. */
   readonly ground: LambaFloorGround;
-  /** The Host's phone, view "camera": open the camera (Lamba asks "Use your camera?" once; the back camera by default) and start. Resolves when it runs; rejects when denied or there is no camera. Call scan() next. A stop keeps the floor model, so a start on the same camera needs no new scan (`ready`). */
-  start(o?: { camera?: "front" | "back"; pitch?: number; floorAspect?: number; frame?: "full" | "person" }): Promise<LambaFloorKit>;
+  /** The Host's phone, view "camera": open the camera (Lamba asks "Use your camera?" once; the back camera by default) and start. Resolves when it runs; rejects when denied or there is no camera. Call scan() next. A stop keeps the floor model, so a start on the same camera needs no new scan (`ready`). `room: true` (with `frame: "person"` or `"full"`): the colour half of the picture the screen gets is the camera's WHOLE picture (the real room), not only the people; the screen draws it under your page (your page and its body must be see-through) and the people's cutout stays above your page, so you can draw on the real floor, like a projector, and never cover a Player. Same bitrate tiers; the room picture goes only to the screen in that room, as the cutout does. */
+  start(o?: { camera?: "front" | "back"; pitch?: number; floorAspect?: number; frame?: "full" | "person"; room?: boolean }): Promise<LambaFloorKit>;
   stop(): LambaFloorKit;
   switchCamera(to?: "front" | "back"): LambaFloorKit;
   /** Look at the EMPTY floor (default 3000 ms; 3, 2, 1, everyone steps out first). Resolves { ok, reason? } ("movement" or "too-few-frames": ask again). Showing the people on the screen starts by itself after a good scan. */
@@ -591,7 +595,7 @@ interface LambaFloorKit {
   /** stop or start showing the people on the screen (it starts by itself after a good scan) */
   share(on?: boolean): LambaFloorKit;
   /** The SCREEN page: where Lamba's cutout of the people sits, as fractions of your page (default the whole page: the play area maps to all of it). layer "over" (default): over your page, so the feet stand on your garden; "under": under it (keep your page see-through where the people should show). */
-  place(o?: { x?: number; y?: number; w?: number; h?: number; layer?: "over" | "under" }): LambaFloorKit;
+  place(o?: { x?: number; y?: number; w?: number; h?: number; layer?: "over" | "under"; blend?: "screen" | "overlay" | "soft-light" | "hard-light" | "multiply" | "lighten" | "color-dodge" }): LambaFloorKit;
   /** The SCREEN page's second layer ABOVE the people (your page is under the cutout, this is over it): draw splats, score pops, pills and messages into a small transparent canvas (960 x 540 is enough, it is stretched over the whole page) and call `push()` after each draw (about 30 a second at most; a push while the last is still on its way is dropped). `clear()` takes it away. `supported` is false on a screen without createImageBitmap (an old TV browser): then draw those pieces into your own page (under the feet). Layers, bottom to top: your page, Lamba's cutout, this. */
   overlay(canvas: HTMLCanvasElement): { supported: boolean; push(): boolean; clear(): void };
 }
@@ -876,7 +880,8 @@ interface LambaSDK {
   /** from: the sender (a person with two devices is one id); info: null, or { device, kind } when it came from that person's other device. */
   on(type: string, fn: (msg: LambaMessage, from: string, info: { device: string; kind: "phone" | "computer" } | null) => void): LambaSDK;
   /** Screen: what an action's tile says now (Start becomes Pause): label (24 at most), icon (an SVG in the app's folder), off (greyed). The Host's phone reads it from its copy of the screen. */
-  action(key: string, state: { label?: string; icon?: string; off?: boolean }): LambaSDK;
+  action(key: string, state: { label?: string; icon?: string; off?: boolean | string; hide?: boolean }): LambaSDK;
+  acted(key: string, result: true | string): LambaSDK;
   /** Phones: { name } the person chose, never an email. null on the screen or when no name was given. */
   me(): { name: string; as?: string } | null;
   /** A Player's phone: the tag of the personal join link they came by (Lamba.joinLink, Lamba.joinQr), else "". */

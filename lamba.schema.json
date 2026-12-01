@@ -403,6 +403,19 @@
    },
    "description": "The tabs of the phone's app list it sits in: 1 to 3 of games, kids, friends, ambient, create, clocks, art, music, tools. Left out, they come from category and guests"
   },
+  "lobby": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "countdown": {
+     "type": "integer",
+     "minimum": 3,
+     "maximum": 30,
+     "default": 10
+    }
+   },
+   "description": "A party game with Ready: the first Player to tap Ready starts a countdown (10 seconds), everyone Ready starts at once, latecomers wait for the next round, results then the lobby. The screen page runs it with LambaLobby (../../shell/sdk/lobby.js)"
+  },
   "controls": {
    "type": "object",
    "required": [

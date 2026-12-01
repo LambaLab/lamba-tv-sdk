@@ -6096,6 +6096,14 @@ function withControls(m) {
   out.settings.groups.splice(i, 0, { key: K.hostGroup, label: "Play with", icon: { choice: true }, parts: [{ setting: K.host, label: "Play with" }] }, { key: K.ownGroup, label: "How I play", icon: { choice: true }, players: "own", parts: [{ setting: K.own, label: "How I play" }] });
   return out;
 }
+function checkLobby(m, say) {
+  if (m.lobby === undefined) return;
+  const c = m.lobby;
+  if (!c || typeof c !== "object" || Array.isArray(c)) { say("lobby must be { \"countdown\": 10 } (seconds, 3 to 30)"); return; }
+  Object.keys(c).forEach(k => { if (k !== "countdown") say("lobby." + k + " is not a thing (only countdown)"); });
+  if (c.countdown !== undefined && !(Number.isInteger(c.countdown) && c.countdown >= 3 && c.countdown <= 30)) say("lobby.countdown must be a whole number of seconds, 3 to 30");
+  if (m.guests !== true) say("lobby needs guests true (Players tap Ready on their phones)");
+}
 function checkControls(m, say) {
   if (m.controls === undefined) return;
   const c = m.controls, K = CONTROL_KEYS;
@@ -6245,6 +6253,7 @@ function checkRules(m, dir) {
     else if (m.inside && m.inside.by && m.inside.pictures && typeof m.inside.pictures === "object") Object.keys(m.inside.pictures).forEach(k => file(m.inside.pictures[k], "inside.pictures." + k));
     else say("inside must be a picture file or { by: <setting>, pictures: { choice: file } }");
   }
+  checkLobby(m, say);
   checkControls(m, say);
   checkSettings(withControls(m), dir, say, str, file);
   checkMoney(m, say, str);
@@ -7204,8 +7213,9 @@ function startRule(m, warnings, pages, text) {
 // 2. a game with rounds (an "end" or "pause" action for the Host) whose Player page has no pause of its own
 function controlsRule(m, warnings, pages, text, scriptsOf, where, has) {
   const tv = m.screens && m.screens.tv, ph = m.screens && m.screens.phone, th = tv ? text(tv) : null;
-  if (th !== null && th !== undefined && /\.action\(\s*["'][a-z][a-z0-9-]*["']\s*,\s*\{[^}]*\boff\s*:/.test(th) && !/\.action\(\s*["'][a-z][a-z0-9-]*["']\s*,\s*\{[^}]*\bhide\s*:/.test(th))
-    warnings.push(tv + ": an action tile is greyed with off. Show the Host only what fits now: Lamba.action(key, { hide: true }) for a tile that does not apply (Start before anyone is in, Skip and End outside a game).");
+  if (th !== null && th !== undefined && /\.action\(\s*["'][a-z][a-z0-9-]*["']\s*,\s*\{[^}]*\boff\s*:\s*(?!["'`\s])/.test(th) && !/\.action\(\s*["'][a-z][a-z0-9-]*["']\s*,\s*\{[^}]*\bhide\s*:/.test(th))
+    warnings.push(tv + ": an action tile is greyed with off and no reason. Say why: Lamba.action(key, { off: \"Waiting for a Player\" }) shows the reason under the tile and a tap says it again (a tap never goes unanswered). Or show the Host only what fits now: Lamba.action(key, { hide: true }) for a tile that does not apply (Start before anyone is in, Skip and End outside a game).");
+  if (th !== null && th !== undefined) for (const r of th.matchAll(/\.action\(\s*["'][a-z][a-z0-9-]*["']\s*,\s*\{[^}]*\boff\s*:\s*(["'])((?:\\.|(?!\1)[^\\])*)\1/g)) if (r[2].length > 20) warnings.push(tv + ": the reason \"" + r[2] + "\" under an unavailable action is " + r[2].length + " letters: keep it to about 20 (\"Waiting for a Player\") so it reads in two short lines under the name.");
   if (m.guests === true && th !== null && th !== undefined && !/\.hint\s*\(/.test(th)) warnings.push(tv + ": Players join this app, but the Host is never told the next step. Call Lamba.hint(\"Players scan the code on it, or try as a player\") while nobody is in, and clear it with Lamba.hint(\"\") once they are.");
   if (m.guests === true && Array.isArray(m.actions) && m.actions.some(a => a && /^(end|pause)(-game)?$/i.test(a.key || "")) && ph) {
     const pt = text(ph); if (pt !== null && pt !== undefined && !/["']pause["']|>\s*Pause\s*</i.test(pt)) warnings.push(ph + ": a game with rounds, but a Player cannot pause it. Add a small Pause in a bottom corner of the controller during a game (Resume while paused), off the keys.");
@@ -7415,10 +7425,13 @@ const TV_SAY = "Say \"screen\" (or the screen's name), not \"TV\".";
 // the people: the Host (whose screen it is) and Players (who join from their phones), never guest, visitor or owner
 const ROLE = /\b(guests?|visitors?|owners?)\b/i;
 const ROLE_SAY = "Call the people the Host and Players, not guests, visitors or owners.";
+// developer words never reach people: Lamba's own parts have no names for them ("settings sheet", "tile", "drawer"): say "Settings" or the thing's own name
+const DEVWORD = /\b(settings? (?:sheet|tray|drawer)|play tile|sheets?|tiles?|drawers?)\b/i;
+const DEVWORD_SAY = "\"sheet\", \"tile\" and \"drawer\" are developer words: say \"Settings\", the setting's name, or the button's own name (\"tap Start\", not \"tap the Start tile\").";
 const NOT_TEXT = new Set(["$schema", "id", "icon", "card", "tint", "screens", "outside", "permissions", "picture", "key", "setting", "host", "type", "default", "apply", "category", "categories", "age", "inside", "legacy", "frame", "remote", "app"]);
 function tvWord(m, say, warnings, pages, text, scriptsOf) {
   const walk = (v, path) => {
-    if (typeof v === "string") { if (TV.test(v)) say("lamba.json " + path + ": " + TV_SAY); const r = v.match(ROLE); if (r) say("lamba.json " + path + " says \"" + r[0] + "\". " + ROLE_SAY); }
+    if (typeof v === "string") { if (TV.test(v)) say("lamba.json " + path + ": " + TV_SAY); const r = v.match(ROLE); if (r) say("lamba.json " + path + " says \"" + r[0] + "\". " + ROLE_SAY); const dw = v.match(DEVWORD); if (dw) warnings.push("lamba.json " + path + " says \"" + dw[0] + "\". " + DEVWORD_SAY); }
     else if (Array.isArray(v)) v.forEach((x, i) => walk(x, path + "[" + i + "]"));
     else if (v && typeof v === "object") for (const k of Object.keys(v)) if (!NOT_TEXT.has(k)) walk(v[k], path ? path + "." + k : k);
   };
@@ -7430,6 +7443,9 @@ function tvWord(m, say, warnings, pages, text, scriptsOf) {
     let bad = TV.test(body);
     if (!bad) for (const code of inline) for (const s of code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'])\/\/.*$/gm, "$1").matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) if (TV.test(s[2])) bad = true;
     if (bad) warnings.push(p + ": the words people read say \"TV\". " + TV_SAY);
+    let dev = body.match(DEVWORD);
+    if (!dev) for (const code of inline) for (const q of code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'])\/\/.*$/gm, "$1").matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) { const m2 = /\s/.test(q[2]) && q[2].match(DEVWORD); if (m2 && !dev) dev = m2; }   // (a string in a script that reads like a sentence)
+    if (dev) warnings.push(p + ": the words people read say \"" + dev[0] + "\". " + DEVWORD_SAY);
     const role = body.match(ROLE);
     if (role) warnings.push(p + ": the words people read say \"" + role[0] + "\". " + ROLE_SAY);
   }
@@ -7597,6 +7613,7 @@ function checkFiles(o) {
     // 4b. the game kit (2026-11-23): LambaGame needs game.js, LambaUI.swipe and LambaUI.trace need ui.js
     { const code = inline.join("\n") + srcs.map(s => { const f = allowedRef(p, s) ? where(p, s) : null; return f && has.has(f) ? text(f) : ""; }).join("\n");
       if (/\bLambaGame\b/.test(code) && !srcs.some(s => /(^|\/)shell\/sdk\/game\.js$/.test(s)) && !/LambaGame\s*=/.test(code)) say(p + ": uses LambaGame but does not load ../../shell/sdk/game.js");
+      if (/\bLambaLobby\b/.test(code) && !srcs.some(s => /(^|\/)shell\/sdk\/lobby\.js$/.test(s)) && !/LambaLobby\s*=/.test(code)) say(p + ": uses LambaLobby but does not load ../../shell/sdk/lobby.js");
       if (/\bLambaArcade\b/.test(code) && !srcs.some(s => /(^|\/)shell\/sdk\/arcade\.js$/.test(s)) && !/LambaArcade\s*=/.test(code)) say(p + ": uses LambaArcade but does not load ../../shell/sdk/arcade.js");
       if (/\bLambaAir\b/.test(code) && !srcs.some(s => /(^|\/)shell\/sdk\/air\.js$/.test(s)) && !/LambaAir\s*=/.test(code)) say(p + ": uses LambaAir but does not load ../../shell/sdk/air.js");
       if ((/\bLambaGesture\b/.test(code) || /\bLamba\.track\.(gestures|on)\b/.test(code)) && !srcs.some(s => /(^|\/)shell\/sdk\/gesture\.js$/.test(s)) && !/LambaGesture\s*=/.test(code)) say(p + ": uses LambaGesture or Lamba.track.gestures but does not load ../../shell/sdk/gesture.js");
