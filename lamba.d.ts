@@ -488,6 +488,96 @@ interface LambaTrackSession {
   setOptions(o: LambaTrackOptions): LambaTrackSession;
   calibrate(): LambaTrackSession;
 }
+/** One foot found by Floor tracking. x, y are 0 to 1 across and down the play area (the top is the far end, toward the screen); radius is a fraction of the area's WIDTH (draw and test circles with it); vx, vy are per second in the same units. Only score a foot that has `confidence >= 0.5` and `msSinceSeen <= 200`; a foot Lamba cannot see keeps its id and place for a while with confidence 0. */
+interface LambaFloorFoot { id: number; x: number; y: number; radius: number; vx: number; vy: number; confidence: number; msSinceSeen: number }
+/** One person on the floor. Feet never float free: they belong to the body their leg leads to. `id` is null only for the one entry that holds feet Lamba could not tie to anybody (confidence 0.1 at most): draw nothing for it, never score it. */
+interface LambaFloorPerson {
+  id: number | null;
+  /** 0 to 1: how sure Lamba is that this is one person. Lower while two people touch (`merged`). */
+  confidence: number;
+  /** what this person's shoes, socks and lower legs look like: a mean colour for a tint, and a 64 number signature Lamba matches them by (never a picture) */
+  look: { colour: string; signature: number[] } | null;
+  /** the body: where the person STANDS, the middle of their floor contacts (never the torso mapped from the picture); radius holds both feet, a fraction of the area's width */
+  body: { x: number; y: number; radius: number } | null;
+  /** true while this person's silhouette touches another's (the split is Lamba's best guess) */
+  merged: boolean; msSinceSeen: number;
+  /** body to foot: the floor line from the body to the foot (5 points, body first) and its middle (`knee`), for drawing links */
+  legs: Array<{ footId: number; knee: { x: number; y: number } | null; path: Array<{ x: number; y: number }> }>;
+  /** at most 2 */
+  feet: LambaFloorFoot[];
+}
+interface LambaFloorFrame { t: number; people: LambaFloorPerson[]; cameraMoved: boolean; /** Lamba's own time for this frame, ms */ ms?: number }
+/** Floor tracking (docs/sdk/SENSORS.md, "Floor tracking"): a phone propped high looks down at the floor; Lamba finds the people on it and each one's feet, and cuts their real legs and feet out of the picture. Your page gets numbers and Lamba's cutout canvas, never a pixel. The plain library (tests, lab/floor-lab/, Lamba's own host). An app uses `Lamba.floor` (LambaFloorKit). */
+interface LambaFloorSession {
+  /** Every frame (about 15 to 30 a second): who is on the floor and where their feet are. Returns a function that stops listening. */
+  on(name: "people", fn: (f: LambaFloorFrame) => void): () => void;
+  /** true when the picture changed everywhere and stayed so (the phone was moved): ask for a new scan; false when it is fine again. */
+  on(name: "cameraMoved", fn: (moved: boolean) => void): () => void;
+  /** the scan's result: { ok: false, reason: "movement" | "too-few-frames" } means ask the person to clear the floor and scan again */
+  on(name: "scan", fn: (r: { ok: boolean; reason?: string; frames?: number }) => void): () => void;
+  /** Look at the EMPTY floor for ms (default 3000). Nobody on it. Resolves with the same result as on("scan"). Needed once, and again after cameraMoved. */
+  scan(o?: { ms?: number; lenient?: boolean }): Promise<{ ok: boolean; reason?: string; frames?: number; lenient?: boolean }>;
+  readonly ready: boolean;
+  /** The play area's four corners marked in the camera picture (top left, top right, bottom right, bottom left; u and v 0 to 1, never mirrored): the "Adjust play area" step. Returns false and changes nothing for a shape that is not a convex quadrilateral. null: the automatic guess again. The cutout and the feet always use the same transform. */
+  corners(c: Array<{ u: number; v: number }> | null): boolean;
+  /** The play area as it is now: four corners in the camera picture (top left, top right, bottom right, bottom left), auto = still the automatic guess, aspect = picture width / height. */
+  area(): { c: Array<{ u: number; v: number }>; auto: boolean; aspect: number };
+  /** A better guess of how steeply the phone looks down at the floor, degrees below the horizon (default 55). */
+  pitch(deg: number): void;
+  /** All 0 to 1 except feather (pixels of soft edge, 0 to 4) and radius (a scale, 1 = as measured). */
+  set(o: { sensitivity?: number; shadow?: number; smoothing?: number; feather?: number; radius?: number; maxPeople?: number }): void;
+  /** Draw the real legs and feet of the latest picture (floor removed, soft edge) into a canvas, in the play area's own space: the same place as the numbers. Draw your garden under it first. */
+  cutout(target: HTMLCanvasElement | CanvasRenderingContext2D, o?: { w?: number; h?: number }): boolean;
+  readonly latest: LambaFloorFrame | null;
+  stop(): void;
+}
+interface LambaFloor {
+  /** Open the back camera (or `source`, a playing video or canvas) and start. Resolves the session; call session.scan() next. */
+  start(o?: { source?: HTMLVideoElement | HTMLCanvasElement; width?: number; height?: number; pitchDeg?: number; floorAspect?: number; corners?: Array<{ u: number; v: number }> }): Promise<LambaFloorSession>;
+  /** A session with no camera: feed(rgba, tMs) pictures yourself (tests). */
+  create(o?: { width?: number; height?: number; pitchDeg?: number }): LambaFloorSession & { feed(rgba: Uint8ClampedArray | Uint8Array, tMs: number): LambaFloorFrame | null };
+}
+/** `Lamba.floor` in an app (lamba.json `"floorCamera": true`, docs/sdk/SENSORS.md "Floor tracking"). The Host's phone, propped high, looks down at the floor in front of the screen; Lamba (in its own page) finds the people and their feet and shows the people, cut out of the floor, on the screen. YOUR pages get numbers only: the phone's camera view starts, previews and scans; the screen page hears the same people and says where the cutout sits. */
+interface LambaFloorKit {
+  /** people: { t, people, cameraMoved } about 15 a second on the phone, about 30 a second on the screen (glided from a ~40 ms buffer). A person with `id: null` holds feet Lamba could not tie to a body: never score it. Returns a function that stops listening. */
+  on(name: "people", fn: (f: LambaFloorFrame) => void): () => void;
+  /** the scan's result */
+  on(name: "scan", fn: (r: { ok: boolean; reason?: string; frames?: number }) => void): () => void;
+  /** true when the phone was moved (ask for a new scan), false when it is fine again */
+  on(name: "cameraMoved", fn: (moved: boolean) => void): () => void;
+  on(name: "state", fn: (state: "loading" | "running" | "stopped" | "denied" | "nocam" | "error") => void): () => void;
+  /** true while the people show on the screen (Lamba's cutout is drawn and fresh), false when not */
+  on(name: "cutout", fn: (showing: boolean) => void): () => void;
+  readonly state: string; readonly camera: "front" | "back"; readonly ready: boolean; readonly latest: LambaFloorFrame | null; readonly cutout: boolean;
+  /** The Host's phone, view "camera": open the camera (Lamba asks "Use your camera?" once; the back camera by default) and start. Resolves when it runs; rejects when denied or there is no camera. Call scan() next. A stop keeps the floor model, so a start on the same camera needs no new scan (`ready`). */
+  start(o?: { camera?: "front" | "back"; pitch?: number; floorAspect?: number; frame?: "full" | "person" }): Promise<LambaFloorKit>;
+  stop(): LambaFloorKit;
+  switchCamera(to?: "front" | "back"): LambaFloorKit;
+  /** Look at the EMPTY floor (default 3000 ms; 3, 2, 1, everyone steps out first). Resolves { ok, reason? } ("movement" or "too-few-frames": ask again). Showing the people on the screen starts by itself after a good scan. */
+  scan(o?: { ms?: number; lenient?: boolean }): Promise<{ ok: boolean; reason?: string; frames?: number; lenient?: boolean }>;
+  /** Lamba draws the live camera picture UNDER your page exactly over `el` (keep the page see-through there), with the play area's outline and a dot on every foot. preview(null) takes it away. */
+  preview(el: Element | null): LambaFloorKit;
+  /** The optional "Adjust play area" step: the four corners (top left, top right, bottom right, bottom left) marked in the camera picture. true, or false for a shape that is not a convex quadrilateral. null: the automatic guess again. */
+  corners(c: Array<{ u: number; v: number }> | null): Promise<boolean>;
+  /** Why the last corners() was refused: "twisted" (a bow-tie, or turned round) or "small"; "" when it was not. */
+  readonly lastRefusal: "" | "twisted" | "small";
+  /** The play area as it is now: four corners in the camera picture, auto = still the automatic guess, aspect = the picture's width / height. null before the camera runs. The built-in editor (LambaFloorArea) starts from it. */
+  area(): Promise<{ c: Array<{ u: number; v: number }>; auto: boolean; aspect: number } | null>;
+  /** outline(false): Lamba's own yellow outline leaves the live picture while your page draws an editable one; outline(true) brings it back. */
+  outline(on?: boolean): LambaFloorKit;
+  /** edit(true): the screen shows the play area's edge (say it again every second; it goes after 3 s of silence); edit(false) takes it away. */
+  edit(on?: boolean): LambaFloorKit;
+  pitch(deg: number): LambaFloorKit;
+  /** Ask for the phone's tilt (iOS asks for motion only from a tap; the "Allow camera" tap already does). The automatic play area follows the real tilt; without it a generous lower two thirds is used. */
+  tilt(): LambaFloorKit;
+  set(o: { sensitivity?: number; shadow?: number; smoothing?: number; feather?: number; radius?: number; maxPeople?: number }): LambaFloorKit;
+  /** stop or start showing the people on the screen (it starts by itself after a good scan) */
+  share(on?: boolean): LambaFloorKit;
+  /** The SCREEN page: where Lamba's cutout of the people sits, as fractions of your page (default the whole page: the play area maps to all of it). layer "over" (default): over your page, so the feet stand on your garden; "under": under it (keep your page see-through where the people should show). */
+  place(o?: { x?: number; y?: number; w?: number; h?: number; layer?: "over" | "under" }): LambaFloorKit;
+  /** The SCREEN page's second layer ABOVE the people (your page is under the cutout, this is over it): draw splats, score pops, pills and messages into a small transparent canvas (960 x 540 is enough, it is stretched over the whole page) and call `push()` after each draw (about 30 a second at most; a push while the last is still on its way is dropped). `clear()` takes it away. `supported` is false on a screen without createImageBitmap (an old TV browser): then draw those pieces into your own page (under the feet). Layers, bottom to top: your page, Lamba's cutout, this. */
+  overlay(canvas: HTMLCanvasElement): { supported: boolean; push(): boolean; clear(): void };
+}
 interface LambaTrack {
   /** The real cameras of this phone: kind "none", "one", "flip" (front and back: offer a switch) or "list". */
   cameras(): Promise<{ kind: "none" | "one" | "flip" | "list"; front: boolean; back: boolean }>;
@@ -776,11 +866,18 @@ interface LambaSDK {
   as: string;
   /** The Host's phone: the personal join link of one tag you choose ("k1", never a name). The same join as Share (a Player, no account, no picking); the Player's page reads the tag as Lamba.as. The address is stable, cannot be guessed and lasts 60 days from the last time you asked. error: "not allowed" (a Player's page), "tag", "many" (24 tags at most), "demo", "away", "slow". stop: true ends that tag's link. */
   /** A part page of the Host's settings: ONE small button at the right end of its panel header, level with the back chevron and the title (never a tile or a big button among the rows). fn runs on a tap; headerAction(null) removes it. */
+  /** A Host part page: take the sheet's back chevron for your own steps (fn runs on each tap); Lamba.leave() is the plain back, one step out of the panel. onBack(null) gives it back. */
+  onBack(fn: (() => void) | null): LambaSDK;
+  leave(): LambaSDK;
   headerAction(o: { label: string; disabled?: boolean } | null, fn?: () => void): LambaSDK;
   joinLink(o: { as: string; stop?: boolean }): Promise<{ url: string; error?: string; ok?: boolean }>;
   /** The Host's phone: the same personal link as a QR picture, an SVG string drawn by Lamba, to print on a card. */
   joinQr(o: { as: string }): Promise<{ url: string; svg?: string; error?: string }>;
   /** The Host's phone: shut photo settings until a time ({ setting: ms since 1970 | 0 until you let go }; a setting left out is open). The room refuses a shut setting's picture to the Players and the screen (the Host's own phone still sees it), so its address in Lamba.settings tells them nothing. Send the whole map each time. */
+  /** A compact action sheet at the foot of the screen: resolves true when the action is tapped, false for the cancel link, the dim or Escape. danger: true makes the action red (removing, erasing); never use a yellow button for those. */
+  confirm(o: { title: string; sub?: string; action?: string; cancel?: string; danger?: boolean }): Promise<boolean>;
+  /** A part page of the Host's settings: ask for the sheet at full height while it needs it (a keypad, a long form); tall(false) sizes it to its content again. */
+  tall(on: boolean): Lamba;
   holdPhotos(map: { [setting: string]: number }): Promise<{ ok?: boolean; error?: string }>;
   /** A paid app (lamba.json price, subscription or products): what this household owns, the same on every screen and phone; null for an app with nothing to sell. */
   purchases: LambaPurchases | null;
@@ -840,6 +937,8 @@ interface LambaSDK {
   motion: LambaMotion;
   /** Phone views, "camera" declared: body, hands and face as landmarks and gesture names (docs/sdk/SENSORS.md). */
   track: LambaTrack;
+  /** Floor tracking (lamba.json "floorCamera": true; docs/sdk/SENSORS.md, "Floor tracking"): people and their feet on the floor under the Host's phone, propped high. Numbers on both pages, Lamba's cutout of the people on the screen. */
+  floor: LambaFloorKit;
   /** Hand flip (load ../../shell/sdk/flip.js): a pinch of the right hand is next, of the left hand previous. */
   hands: LambaHands;
   /** Phone views, "microphone" declared: loudness, words and voice messages; Lamba asks, shows it listens and stops it (docs/sdk/SENSORS.md). */
@@ -914,3 +1013,11 @@ interface LambaVisionApi {
   supported: boolean;
 }
 declare var LambaVision: LambaVisionApi;
+
+/** "Adjust play area" (shell/sdk/floor-area.js, <script src="../../shell/sdk/floor-area.js">): Lamba's own corner editor for Floor tracking. One tile in lamba.json (a group with the part { "app": "area" }) and `LambaFloorArea.mount(Lamba, { shot })` in phone.html. */
+declare var LambaFloorArea: {
+  /** The Host's camera view draws four draggable handles over `shot`; view "part" draws the sheet (one line, "Reset to automatic", Save in the header). Saved corners live in Lamba.store "area" and are applied every time the camera starts. */
+  mount(L: typeof Lamba, o?: { shot?: Element }): unknown;
+  /** null when four corners can be a play area, else "twisted" (a bow-tie, a dent, or turned round) or "small". */
+  check(c: Array<{ u: number; v: number }>): null | "twisted" | "small";
+};

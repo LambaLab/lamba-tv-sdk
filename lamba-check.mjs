@@ -6216,6 +6216,14 @@ function checkRules(m, dir) {
     if (!pm.includes("camera") || !pm.includes("video")) say("hostCamera: the Host's phone shows its camera and the screen shows it live, so permissions needs \"camera\" and \"video\"");
     if (!m.screens || !m.screens.phone) say("hostCamera: the camera view is the phone page (screens.phone, view \"camera\")");
   }
+  // floorCamera: Floor tracking (docs/sdk/SENSORS.md): the Host's phone, propped high, looks down at the floor in front of the screen; Lamba finds the people and their feet and cuts them out
+  if (m.floorCamera !== undefined && typeof m.floorCamera !== "boolean") say("floorCamera must be true or false");
+  if (m.floorCamera === true) {
+    const pm = Array.isArray(m.permissions) ? m.permissions : [];
+    if (!pm.includes("camera") || !pm.includes("video")) say("floorCamera: the Host's phone looks at the floor and the screen shows the people cut out of it, so permissions needs \"camera\" and \"video\"");
+    if (!m.screens || !m.screens.phone || !m.screens.tv) say("floorCamera: the camera view is the phone page (screens.phone, view \"camera\") and the screen page (screens.tv) draws the game over the people");
+    if (m.hostCamera === true) say("floorCamera: take hostCamera out. floorCamera already makes the camera view the Host's main view, and shows the people cut out of the floor on the screen (hostCamera shows the whole camera picture)");
+  }
   // cameraSource: an Air Touch app takes Lamba's camera source choice (the Host's phone, a room camera device, the screen's camera, a home camera)
   if (m.cameraSource !== undefined && typeof m.cameraSource !== "boolean") say("cameraSource must be true or false");
   if (m.cameraSource === true) {
@@ -6453,7 +6461,7 @@ function checkSettings(m, dir, say, str, file) {
     say("players.max is 0, so nobody is ever a Player: everyone joins as a visitor, and visitors never see the settings marked \"players\": true or forPlayers. Give players.max 1 or more (the first phones are Players and get the settings drawer, the rest are visitors), or remove \"players\": true and forPlayers");
   // the groups: tiles in the order shown; host parts placed where they are listed
   const seen = new Set(), used = new Set();
-  if (!S.groups.length || S.groups.length > 16) say("settings.groups: 1 to 16");
+  if (!S.groups.length || S.groups.filter(g => !(g && g.tile === false)).length > 16 || S.groups.length > 32) say("settings.groups: 1 to 16 tiles (a group with \"tile\": false has none and does not count; 32 groups in all)");
   // "live" draws the whole picture, the same on every tile it is on: one tile may show it, the rest need their own icon (Neon, Nov 2026)
   if (S.groups.filter(g => g && g.icon === "live").length > 1) say("settings.groups: only one group's icon may be \"live\" (it is the whole picture, so two look the same); give the others { \"icon\": \"pictures/x.svg\" }");
   S.groups.forEach((g, i) => {
@@ -6465,6 +6473,8 @@ function checkSettings(m, dir, say, str, file) {
     if (typeof g.key !== "string" || !GROUP.test(g.key)) say(w + ".key must be small letters, digits or dashes"); if (seen.has(g.key)) say(w + ".key " + g.key + " twice"); seen.add(g.key);
     if (HOST_GROUPS.includes(g.key)) say(w + ".key " + g.key + " is kept for the host");
     str(g.label, 24, w + ".label");
+    if (g.parent !== undefined && (typeof g.parent !== "string" || g.parent === g.key || !S.groups.some(x => x && x.key === g.parent))) say(w + ".parent must be the key of another group: its back chevron goes there");
+    if (g.height !== undefined && g.height !== "full" && g.height !== "auto") say(w + ".height must be \"auto\" or \"full\" (or left out)");
     if (g.sendBar !== undefined && typeof g.sendBar !== "boolean") say(w + ".sendBar must be true or false");
     if (g.tile !== undefined && typeof g.tile !== "boolean") say(w + ".tile must be true or false"); else if (g.tile === false && g.players !== undefined && g.players !== false) say(w + ".tile: a group with no tile cannot be for Players");
     if (g.quiet !== undefined && typeof g.quiet !== "boolean") say(w + ".quiet must be true or false"); else if (g.quiet === true && g.players !== undefined && g.players !== false) say(w + ".quiet: a group with no tile cannot be for Players");
@@ -7120,9 +7130,14 @@ function hostCameraView(m, say, warnings, text, scriptsOf, where, has) {
   const p = (m.screens || {}).phone, html = p ? text(p) : null; if (typeof html !== "string") return;
   const { inline, srcs } = scriptsOf(html), own = srcs.map(s => where(p, s)).filter(f => f && f.indexOf("@sdk/") !== 0 && has.has(f));
   const code = [inline.join("\n"), ...own.map(f => text(f) || "")].join("\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'])\/\/.*$/gm, "$1");
-  const draws = /\bview\s*===?\s*["']camera["']|["']camera["']\s*===?\s*[\w.]*view\b/.test(code);
+  const draws = /\bview\s*[=!]==?\s*["']camera["']|["']camera["']\s*[=!]==?\s*[\w.]*view\b/.test(code);
+  if (m.floorCamera === true && !draws) say(p + ": lamba.json says floorCamera, so the Host's main view is this page in view \"camera\" (Lamba.screen.view === \"camera\"): the camera big (Lamba.floor.start, Lamba.floor.preview(el)), one line (\"Prop your phone up high\"), Scan the floor (Lamba.floor.scan), then live");
+  if (m.floorCamera === true && !/Lamba\.floor\.scan\s*\(|\bL\.floor\.scan\s*\(|floor\.scan\s*\(/.test(code)) warnings.push(p + ": floorCamera needs a look at the EMPTY floor first: call Lamba.floor.scan() (the Scan the floor step: 3, 2, 1, everyone steps out), and again when Lamba.floor.on(\"cameraMoved\") says the phone moved");
+  if (m.floorCamera === true) { const t = (m.screens || {}).tv, th = t ? text(t) : null; if (typeof th === "string" && /Lamba\.video\.live|L\.video\.live/.test(th)) warnings.push(t + ": floorCamera shows the people cut out of the floor, never the camera picture: take Lamba.video.live out and use Lamba.floor.on(\"people\") with Lamba.floor.place"); }
+  if (m.floorCamera === true) { const t = (m.screens || {}).tv, th = t ? text(t) : null; if (typeof th === "string" && /\.floor\.overlay\s*\(/.test(th) && !/\.supported\b/.test(th)) warnings.push(t + ": Lamba.floor.overlay gives a second layer OVER the people, and an old screen cannot show it (its `supported` is false): read `supported` and, when false, draw those pieces (splats, score pops) into your own page instead, so they still show (under the feet)"); }
+  if (m.floorCamera !== true && m.hostCamera !== true && /Lamba\.floor\.(start|scan|on)\s*\(|\bL\.floor\.(start|scan|on)\s*\(/.test(code)) warnings.push(p + ": uses Lamba.floor, which Lamba runs only with \"floorCamera\": true in lamba.json");
   if (m.hostCamera === true && !draws) say(p + ": lamba.json says hostCamera, so the Host's main view is this page in view \"camera\" (Lamba.screen.view === \"camera\"): the camera big (Lamba.track.start, Lamba.track.preview(el, { under: true })), the app's marks over it, one line and a key or two at the foot");
-  if (m.hostCamera !== true && draws) warnings.push(p + ": draws view \"camera\", which Lamba shows only with \"hostCamera\": true in lamba.json (the Host's camera as the main view)");
+  if (m.hostCamera !== true && m.floorCamera !== true && draws) warnings.push(p + ": draws view \"camera\", which Lamba shows only with \"hostCamera\": true in lamba.json (the Host's camera as the main view)");
 }
 
 // ---- rule 15: the player remote ----
@@ -8040,7 +8055,7 @@ async function kitNotice(base) {
 // ---------- the command ----------
 // node lamba-check.mjs [folder ...]   with no folder: every folder here that has a lamba.json (or this one)
 // Each folder is checked as Lamba's server checks the zip you upload: the same code (above), on the same files.
-const RESERVED = ["admin","alarm","app","apps","aquarium","art","aura","balloons","bowling","cheetah","chess","clock","colour","control","countdown","developers","devs","draw","draw-along","fireplace","flip","gallery","graffiti","home","lamba","mini-golf","motion-lab","neon","now-playing","paper","photos","ping-pong","pool","quotes","registry","remote","sdk","sdk-advent","sdk-air-slides","sdk-air-touch","sdk-candles","sdk-draw","sdk-frames","sdk-hello","sdk-home-board","sdk-meeting-room","sdk-movecheck","sdk-party-pack","sdk-roommic","sdk-showme","shell","stopwatch","tictactoe","timers","tracking-lab","welcome","window","winter-window","write-along","x","youtube"];
+const RESERVED = ["admin","alarm","app","apps","aquarium","art","aura","balloons","bowling","cheetah","chess","clock","colour","control","countdown","developers","devs","draw","draw-along","fireplace","flip","gallery","graffiti","home","lamba","mini-golf","motion-lab","neon","now-playing","paper","photos","ping-pong","pool","quotes","registry","remote","sdk","sdk-advent","sdk-air-slides","sdk-air-touch","sdk-candles","sdk-draw","sdk-floor-test","sdk-frames","sdk-hello","sdk-home-board","sdk-meeting-room","sdk-movecheck","sdk-party-pack","sdk-roommic","sdk-showme","sdk-stomp","shell","stopwatch","tictactoe","timers","tracking-lab","welcome","window","winter-window","write-along","x","youtube"];
 const SKIP = n => n === "node_modules" || n.startsWith(".");   // .lamba/ (the key) is hidden, so never in a zip
 const SECRET = p => /(^|\/)\.lamba(\/|$)/.test(p);   // hidden files and folders stay out of an app's zip
 function walk(dir) {

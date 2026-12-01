@@ -486,6 +486,10 @@
    "type": "boolean",
    "description": "true: a camera app (Home Touch). The Host's main view is the app's own camera view (phone.html, view \"camera\": Lamba.track with Lamba.track.preview(el, { under: true })) in place of the copy of the screen, and Lamba shows that same camera live on the screen (Lamba.video, no Camera key) once the Host allows the camera. Needs permissions camera and video"
   },
+  "floorCamera": {
+   "type": "boolean",
+   "description": "true: an app that plays on the floor (Stomp!). The Host's phone, propped high, looks down at the floor in front of the screen. The Host's main view is the app's own camera view (phone.html, view \"camera\": Lamba.floor.start, Lamba.floor.preview, Lamba.floor.scan). Lamba finds the people on the floor and each one's feet, and shows the people (legs and feet cut out of the floor) on the screen; the screen page hears them with Lamba.floor.on(\"people\"). The picture never reaches either page. Needs permissions camera and video, and both pages"
+  },
   "cameraSource": {
    "type": "boolean",
    "description": "true: an Air Touch app that takes Lamba's camera source choice. The Host picks the camera in Lamba's own sheet (Lamba.camera.choose on the Host's phone): the Host's phone, a room camera device, the screen's own camera, or a Home Assistant camera; the app follows Lamba.camera.source (where \"phone\": Lamba.video as always; where \"screen\": Lamba.camera.show on the screen page). Needs \"camera\" and \"video\" in permissions"
@@ -865,7 +869,7 @@
     "groups": {
      "type": "array",
      "minItems": 1,
-     "maxItems": 16,
+     "maxItems": 32,
      "items": {
       "type": "object",
       "anyOf": [
@@ -944,6 +948,18 @@
           "maxLength": 24,
           "pattern": "^(?![\\s\\S]*[\\u2013\\u2014])(?![\\s\\S]*\\b[rR][aA][iI][nN][bB][oO][wW]\\b)[\\s\\S]*\\S[\\s\\S]*$",
           "description": "Words people read: at most 24 characters, no en or em dash"
+         },
+         "parent": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,23}$",
+          "description": "the key of the group this one opens from: its back chevron goes there (one step back), not to the tiles"
+         },
+         "height": {
+          "enum": [
+           "auto",
+           "full"
+          ],
+          "description": "\"auto\" (the default): the sheet is as tall as the panel's content, capped at full, and a change of height glides. \"full\": when this group opens the sheet always rises to just under the app's header (the preview hidden behind it). Use full only where it is always needed; a panel that needs it only sometimes (a keypad, a long form being edited) calls Lamba.tall(true) and Lamba.tall(false)"
          },
          "sendBar": {
           "type": "boolean",
@@ -1141,14 +1157,28 @@
  "allOf": [
   {
    "if": {
-    "required": [
-     "stagingOnly"
-    ],
-    "properties": {
-     "stagingOnly": {
-      "const": true
+    "anyOf": [
+     {
+      "required": [
+       "stagingOnly"
+      ],
+      "properties": {
+       "stagingOnly": {
+        "const": true
+       }
+      }
+     },
+     {
+      "required": [
+       "adminOnly"
+      ],
+      "properties": {
+       "adminOnly": {
+        "const": true
+       }
+      }
      }
-    }
+    ]
    },
    "then": {},
    "else": {
