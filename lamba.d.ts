@@ -415,6 +415,21 @@ declare var LambaGame: {
   mark(animal: string, colour?: string, o?: { size?: number }): string;
 };
 
+/** An action game's loop, sprites, hits, waves and score (shell/sdk/arcade.js, ES5, screen page). */
+declare var LambaArcade: {
+  loop(o: { update?(dt: number): void; draw?(alpha: number): void; step?: number; maxDt?: number }): { start(): any; pause(): any; resume(): any; stop(): any; running(): boolean; time(): number; tick(dt: number): any };
+  /** Pictures from one sheet: an image, a canvas, or a function that paints one (then size is [w, h]). */
+  sprites(src: CanvasImageSource | ((g: CanvasRenderingContext2D, w: number, h: number) => void), frames: { [name: string]: number[] }, size?: number[]): { has(name: string): boolean; draw(g: CanvasRenderingContext2D, name: string, cx: number, cy: number, w: number, h: number, angle?: number, alpha?: number): void };
+  bake(w: number, h: number, fn: (g: CanvasRenderingContext2D, w: number, h: number) => void): HTMLCanvasElement;
+  hits: { overlap(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean; between<A, B>(a: A[], b: B[], fn: (a: A, b: B) => boolean | void): void; byType<T extends { type?: string; dead?: boolean }>(list: T[], pairs: string[][], fn: (a: T, b: T) => boolean | void): void };
+  /** vx = A + B sin(C t + D), vy = E + F sin(G t + H) with def.path = [A, B, C, D, E, F, G, H]. */
+  path(def: { path?: number[] }, t: number): { vx: number; vy: number };
+  /** rows [start, end, gap, type, overrides] in seconds. */
+  waves(o: { level: Array<[number, number, number, string, { [k: string]: any }?]>; types?: { [name: string]: { [k: string]: any } }; width?: number | (() => number); spawn?(def: any): void }): { update(dt: number): any[]; time(): number; done(): boolean; length(): number; reset(): void };
+  screens(o: { [name: string]: (from: string) => void }): { go(name: string): any; is(name: string): boolean; get(): string; on(fn: (name: string, from: string) => void): any };
+  score(o?: { onChange?(score: number, added: number): void }): { add(n: number): number; get(): number; set(n: number): void; reset(): void; best(): number };
+};
+
 /** Hand flip (shell/sdk/flip.js, ES5): a pinch of the right hand is "next", of the left hand "previous". Load flip.js, then call Lamba.hands.flip. */
 declare var LambaFlip: {
   engine(o?: { pinchOn?: number; pinchOff?: number; debounce?: number; cooldown?: number; minPalm?: number; maxSpeed?: number; lostMs?: number; swap?: boolean }): { feed(frame: object, t?: number): Array<{ type: "flip"; dir: "next" | "previous"; side: "right" | "left"; t: number }>; reset(): void };
@@ -506,7 +521,7 @@ interface LambaFloorPerson {
   /** at most 2 */
   feet: LambaFloorFoot[];
 }
-interface LambaFloorFrame { t: number; people: LambaFloorPerson[]; cameraMoved: boolean; /** Lamba's own time for this frame, ms */ ms?: number }
+interface LambaFloorFrame { t: number; people: LambaFloorPerson[]; cameraMoved: boolean; /** Lamba's own time for this frame, ms */ ms?: number; /** how steeply the phone looks down, degrees below the horizon, from its gravity sensor (null when not known): feed it to Lamba.floor.ground.update */ tilt?: number | null }
 /** Floor tracking (docs/sdk/SENSORS.md, "Floor tracking"): a phone propped high looks down at the floor; Lamba finds the people on it and each one's feet, and cuts their real legs and feet out of the picture. Your page gets numbers and Lamba's cutout canvas, never a pixel. The plain library (tests, lab/floor-lab/, Lamba's own host). An app uses `Lamba.floor` (LambaFloorKit). */
 interface LambaFloorSession {
   /** Every frame (about 15 to 30 a second): who is on the floor and where their feet are. Returns a function that stops listening. */
@@ -549,6 +564,8 @@ interface LambaFloorKit {
   /** true while the people show on the screen (Lamba's cutout is drawn and fresh), false when not */
   on(name: "cutout", fn: (showing: boolean) => void): () => void;
   readonly state: string; readonly camera: "front" | "back"; readonly ready: boolean; readonly latest: LambaFloorFrame | null; readonly cutout: boolean;
+  /** The floor in the camera's picture (shell/sdk/floor-ground.js; load it with `<script src="../../shell/sdk/floor-ground.js">`): the horizon from the phone's tilt, picture point to floor point in metres and back. See `LambaFloorGround`. */
+  readonly ground: LambaFloorGround;
   /** The Host's phone, view "camera": open the camera (Lamba asks "Use your camera?" once; the back camera by default) and start. Resolves when it runs; rejects when denied or there is no camera. Call scan() next. A stop keeps the floor model, so a start on the same camera needs no new scan (`ready`). */
   start(o?: { camera?: "front" | "back"; pitch?: number; floorAspect?: number; frame?: "full" | "person" }): Promise<LambaFloorKit>;
   stop(): LambaFloorKit;
@@ -1021,3 +1038,27 @@ declare var LambaFloorArea: {
   /** null when four corners can be a play area, else "twisted" (a bow-tie, a dent, or turned round) or "small". */
   check(c: Array<{ u: number; v: number }>): null | "twisted" | "small";
 };
+
+/** Lamba.floor.ground (shell/sdk/floor-ground.js, docs/sdk/SENSORS.md "The ground under the feet"): where the floor is in the camera's picture. Draw a floor in real perspective and put things under the feet. */
+interface LambaFloorGround {
+  /** o: vfovDeg (the picture's vertical field of view, 55), aspect (picture width over height, 16 / 9), height (the camera's height above the floor in metres, 0.9), tilt (degrees below the horizon to start with, 8). */
+  create(o?: { vfovDeg?: number; aspect?: number; height?: number; tilt?: number }): LambaFloorGroundView;
+  /** the highest and lowest horizon a view will ever give (picture rows, 0 top to 1 bottom) */
+  readonly horizonMin: number; readonly horizonMax: number;
+}
+interface LambaFloorGroundView {
+  /** Feed the frame's `tilt` and the time (ms) on every frame: it is clamped and glides slowly (about 2 seconds), the first one is taken at once; null or missing keeps the last. */
+  update(tilt: number | null | undefined, nowMs: number): LambaFloorGroundView;
+  /** the horizon's row in the picture, 0 (top) to 1 (bottom), always between horizonMin and horizonMax */
+  horizon(): number;
+  /** the smoothed, clamped tilt in degrees below the horizon */
+  pitch(): number;
+  /** a picture point (u across 0..1, v down 0..1) as a floor point in metres: x across (positive to the picture's right), z away from the camera. null at or above the horizon. */
+  toFloor(u: number, v: number): { x: number; z: number } | null;
+  /** a floor point back in the picture; null behind the camera */
+  toPicture(x: number, z: number): { u: number; v: number } | null;
+  /** how much of the picture's width one metre across covers at row v (bigger near, 0 at the horizon): the size of a thing standing on the floor there */
+  scale(v: number): number;
+  /** a round patch of radius r metres on the floor: its centre (u, v) and its half width rx (a fraction of the picture's width) and half height ry (of its height), a flat ellipse */
+  disc(x: number, z: number, r: number): { u: number; v: number; rx: number; ry: number } | null;
+}

@@ -253,6 +253,10 @@ Then build, and never ask these again. What each answer sets:
     (`LambaUI.swipe`, `LambaUI.trace`), or your own way to tell if a phone is moving or still (`Lamba.motion.on("energy", fn)`: `level` 0 to 1, ten a
     second). The screen keeps the round and the scores; a phone only reports what its Player did. `lamba check` refuses `LambaGame` without game.js.
 
+13b. **An action game (a shooter, a dodger) uses the kit's pieces.** Never write your own game loop, sprite sheet drawing, box collisions, enemy paths or level scheduler
+    (`<script src="../../shell/sdk/arcade.js">`, `LambaArcade`: `loop` (fixed step, steady on a slow screen), `sprites`, `bake`, `hits`, `path` (8 numbers), `waves` (rows of `[start, end, gap, type, overrides]`), `screens`, `score`). The screen draws on one canvas
+    and decides everything; a phone only steers over `Lamba.stream`. Auto fire for children, one big main key on the remote. `lamba check` refuses `LambaArcade` without arcade.js.
+
 14b. **Every Air Touch app touches by holding.** A fingertip resting on an object in the camera picture is the only press: the outline shows at
     once, colour fills it, full it switches with a short flash, leaving early drains it (`<script src="../../shell/sdk/air.js">`, `LambaAir.hold`,
     `LambaAir.draw`). Never a push gesture and never a depth model (a single camera cannot tell touching from hovering). Count only the Host's

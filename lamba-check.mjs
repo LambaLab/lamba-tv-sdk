@@ -6353,7 +6353,23 @@ function checkActions(m, dir, say, str, file) {
     else { if (keys.has(a.key)) say(w + ".key " + a.key + " twice"); keys.add(a.key); if (HOST_GROUPS.includes(a.key) || groups.has(a.key)) say(w + ".key " + a.key + " is a group's key (an action's key is its own)"); }
     str(a.label, 24, w + ".label");
     if (typeof a.icon !== "string" || !/\.svg$/i.test(a.icon)) say(w + ".icon must be an SVG file (one colour: the host tints it like every tile's icon)"); else file(a.icon, w + ".icon");
-    for (const k of Object.keys(a)) if (!["key", "label", "icon"].includes(k)) say(w + "." + k + " is not part of an action (key, label, icon)");
+    if (a.players !== undefined && typeof a.players !== "boolean") say(w + ".players must be true or false");
+    if (a.tile !== undefined && typeof a.tile !== "boolean") say(w + ".tile must be true or false");
+    if (a.tile === false && !a.ask && !a.players) say(w + ": an action with no tile (\"tile\": false) must come from an \"ask\" or a Player's tile would be nothing");
+    if (a.confirm !== undefined) {
+      if (!a.confirm || typeof a.confirm !== "object" || Array.isArray(a.confirm)) say(w + ".confirm must be { title, action }");
+      else { str(a.confirm.title, 60, w + ".confirm.title"); for (const k of ["sub", "action", "cancel"]) if (a.confirm[k] !== undefined) str(a.confirm[k], k === "sub" ? 140 : 20, w + ".confirm." + k); }
+      if (a.players !== true) say(w + ".confirm asks before a Player's tap: it needs \"players\": true");
+    }
+    if (a.ask !== undefined) {
+      if (!a.ask || typeof a.ask !== "object" || Array.isArray(a.ask)) say(w + ".ask must be { when, title }");
+      else {
+        if (!Array.isArray(a.ask.when) || !a.ask.when.length || a.ask.when.length > 4 || a.ask.when.some(k => typeof k !== "string")) say(w + ".ask.when must be 1 to 4 setting names");
+        else for (const k of a.ask.when) if (!((m.settings || {}).fields || {})[k]) say(w + ".ask.when: " + k + " is not a setting");
+        str(a.ask.title, 60, w + ".ask.title"); for (const k of ["sub", "now", "later"]) if (a.ask[k] !== undefined) str(a.ask[k], k === "sub" ? 140 : 20, w + ".ask." + k);
+      }
+    }
+    for (const k of Object.keys(a)) if (!["key", "label", "icon", "players", "tile", "confirm", "ask"].includes(k)) say(w + "." + k + " is not part of an action (key, label, icon, players, tile, confirm, ask)");
   });
 }
 
@@ -7581,6 +7597,7 @@ function checkFiles(o) {
     // 4b. the game kit (2026-11-23): LambaGame needs game.js, LambaUI.swipe and LambaUI.trace need ui.js
     { const code = inline.join("\n") + srcs.map(s => { const f = allowedRef(p, s) ? where(p, s) : null; return f && has.has(f) ? text(f) : ""; }).join("\n");
       if (/\bLambaGame\b/.test(code) && !srcs.some(s => /(^|\/)shell\/sdk\/game\.js$/.test(s)) && !/LambaGame\s*=/.test(code)) say(p + ": uses LambaGame but does not load ../../shell/sdk/game.js");
+      if (/\bLambaArcade\b/.test(code) && !srcs.some(s => /(^|\/)shell\/sdk\/arcade\.js$/.test(s)) && !/LambaArcade\s*=/.test(code)) say(p + ": uses LambaArcade but does not load ../../shell/sdk/arcade.js");
       if (/\bLambaAir\b/.test(code) && !srcs.some(s => /(^|\/)shell\/sdk\/air\.js$/.test(s)) && !/LambaAir\s*=/.test(code)) say(p + ": uses LambaAir but does not load ../../shell/sdk/air.js");
       if ((/\bLambaGesture\b/.test(code) || /\bLamba\.track\.(gestures|on)\b/.test(code)) && !srcs.some(s => /(^|\/)shell\/sdk\/gesture\.js$/.test(s)) && !/LambaGesture\s*=/.test(code)) say(p + ": uses LambaGesture or Lamba.track.gestures but does not load ../../shell/sdk/gesture.js");
       if ((/\bLambaFlip\b/.test(code) || /\bLamba\.hands\b/.test(code)) && !srcs.some(s => /(^|\/)shell\/sdk\/flip\.js$/.test(s)) && !/LambaFlip\s*=/.test(code)) say(p + ": uses LambaFlip or Lamba.hands but does not load ../../shell/sdk/flip.js");
@@ -7940,7 +7957,9 @@ const PLACEHOLDER_CLIPS = ["5bbbd22bc3f4b056ee767a62b8ec885c6766ba38d5e57b72da49
   "13dc9b09054f1df551795c2eedb74307376ac0b115a174710f497c9a9cab69f2", "f58064faa1a5f2806878f48c785d194532ac89c824b04feec76673bf8d65ef05"];
 const sha256 = async b => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map(x => x.toString(16).padStart(2, "0")).join("");
 const SEG = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,79}$/;
-const typeOf = p => { const x = String(p).match(/\.([A-Za-z0-9]+)$/); return x ? TYPES[x[1].toLowerCase()] || null : null; };
+// the licence notice a game ported from open source must ship (Apache-2.0 asks for its NOTICE): NOTICE, LICENSE, LICENCE or COPYING at the top of the folder, plain text, no extension needed
+const NOTICE_FILE = /^(NOTICE|LICENSE|LICENCE|COPYING)$/;
+const typeOf = p => { if (NOTICE_FILE.test(String(p))) return TYPES.txt; const x = String(p).match(/\.([A-Za-z0-9]+)$/); return x ? TYPES[x[1].toLowerCase()] || null : null; };
 const SKIP = p => /(^|\/)__MACOSX\//.test(p) || /(^|\/)\.DS_Store$/.test(p) || /(^|\/)Thumbs\.db$/i.test(p);   // what a computer adds to a zip by itself
 
 // a file's place in the folder: plain names, inside the folder, nothing hidden
@@ -7952,7 +7971,7 @@ function pathProblem(p) {
   if (parts.some(x => x.startsWith("."))) return p + ": a hidden file (its name starts with a dot): leave it out of the zip";
   if (parts.some(x => !SEG.test(x))) return p + ": file names may use letters, digits, dots, dashes and underscores only";
   if (p.length > LIMITS.path || parts.length > LIMITS.depth) return p + ": the name is too long or too deep in folders";
-  if (!typeOf(p)) return p + ": this kind of file can't be in an app (pages, scripts, styles, pictures, fonts, sounds, clips and .film only)";
+  if (!typeOf(p)) return p + ": this kind of file can't be in an app (pages, scripts, styles, pictures, fonts, sounds, clips and .film only, and a NOTICE or LICENSE file)";
   return null;
 }
 
@@ -8055,7 +8074,7 @@ async function kitNotice(base) {
 // ---------- the command ----------
 // node lamba-check.mjs [folder ...]   with no folder: every folder here that has a lamba.json (or this one)
 // Each folder is checked as Lamba's server checks the zip you upload: the same code (above), on the same files.
-const RESERVED = ["admin","alarm","app","apps","aquarium","art","aura","balloons","bowling","cheetah","chess","clock","colour","control","countdown","developers","devs","draw","draw-along","fireplace","flip","gallery","graffiti","home","lamba","mini-golf","motion-lab","neon","now-playing","paper","photos","ping-pong","pool","quotes","registry","remote","sdk","sdk-advent","sdk-air-slides","sdk-air-touch","sdk-candles","sdk-draw","sdk-floor-test","sdk-frames","sdk-hello","sdk-home-board","sdk-meeting-room","sdk-movecheck","sdk-party-pack","sdk-roommic","sdk-showme","sdk-stomp","shell","stopwatch","tictactoe","timers","tracking-lab","welcome","window","winter-window","write-along","x","youtube"];
+const RESERVED = ["admin","alarm","app","apps","aquarium","art","aura","balloons","bowling","cheetah","chess","clock","colour","control","countdown","developers","devs","draw","draw-along","fireplace","flip","gallery","graffiti","home","lamba","mini-golf","motion-lab","neon","now-playing","paper","photos","ping-pong","pool","quotes","registry","remote","sdk","sdk-advent","sdk-air-slides","sdk-air-touch","sdk-candles","sdk-draw","sdk-floor-test","sdk-frames","sdk-hello","sdk-home-board","sdk-meeting-room","sdk-movecheck","sdk-party-pack","sdk-roommic","sdk-showme","sdk-space-shooter","sdk-stomp","sdk-tilt-temple","shell","stopwatch","tictactoe","timers","tracking-lab","welcome","window","winter-window","write-along","x","youtube"];
 const SKIP = n => n === "node_modules" || n.startsWith(".");   // .lamba/ (the key) is hidden, so never in a zip
 const SECRET = p => /(^|\/)\.lamba(\/|$)/.test(p);   // hidden files and folders stay out of an app's zip
 function walk(dir) {

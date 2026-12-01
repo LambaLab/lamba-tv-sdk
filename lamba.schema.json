@@ -509,6 +509,10 @@
    ],
    "description": "Split screen (two apps, one in each half): \"letterbox\" (the default) shows the whole 16:9 screen page scaled into the half; \"tall\" gives the page the half's own shape (half the width, the whole height) and Lamba.layout says so"
   },
+  "vertical": {
+   "type": "boolean",
+   "description": "true: the screen page has a vertical layout of its own. On a vertical screen (Screen settings > Shape) it gets the whole tall screen and a window taller than wide, and lays itself out for that; without it the page is shown whole in its own 16:9 shape, centered on the tall screen"
+  },
   "frame": {
    "enum": [
     "none",
@@ -588,6 +592,95 @@
        }
       ],
       "description": "A one colour SVG: the host tints it like every tile's icon"
+     },
+     "players": {
+      "type": "boolean",
+      "description": "true: every Player gets this tile in their own Settings too, and a tap sends { type: \"action\", key, by } (by: that Player's id) to the screen page. Host and Players may do the same things, so use it for anything a room's settings allow (End game)"
+     },
+     "tile": {
+      "type": "boolean",
+      "description": "false: no tile, for an action that only comes from an ask (see ask). The screen page still hears it"
+     },
+     "confirm": {
+      "type": "object",
+      "required": [
+       "title"
+      ],
+      "additionalProperties": false,
+      "description": "Lamba's own sheet asks before a Player's tap sends it: a big action button and a quiet cancel link",
+      "properties": {
+       "title": {
+        "type": "string",
+        "maxLength": 60,
+        "pattern": "^(?![\\s\\S]*[\\u2013\\u2014])(?![\\s\\S]*\\b[rR][aA][iI][nN][bB][oO][wW]\\b)[\\s\\S]*\\S[\\s\\S]*$",
+        "description": "Words people read: at most 60 characters, no en or em dash"
+       },
+       "sub": {
+        "type": "string",
+        "maxLength": 140,
+        "pattern": "^(?![\\s\\S]*[\\u2013\\u2014])(?![\\s\\S]*\\b[rR][aA][iI][nN][bB][oO][wW]\\b)[\\s\\S]*\\S[\\s\\S]*$",
+        "description": "Words people read: at most 140 characters, no en or em dash"
+       },
+       "action": {
+        "type": "string",
+        "maxLength": 20,
+        "pattern": "^(?![\\s\\S]*[\\u2013\\u2014])(?![\\s\\S]*\\b[rR][aA][iI][nN][bB][oO][wW]\\b)[\\s\\S]*\\S[\\s\\S]*$",
+        "description": "Words people read: at most 20 characters, no en or em dash"
+       },
+       "cancel": {
+        "type": "string",
+        "maxLength": 20,
+        "pattern": "^(?![\\s\\S]*[\\u2013\\u2014])(?![\\s\\S]*\\b[rR][aA][iI][nN][bB][oO][wW]\\b)[\\s\\S]*\\S[\\s\\S]*$",
+        "description": "Words people read: at most 20 characters, no en or em dash"
+       },
+       "danger": {
+        "type": "boolean"
+       }
+      }
+     },
+     "ask": {
+      "type": "object",
+      "required": [
+       "when",
+       "title"
+      ],
+      "additionalProperties": false,
+      "description": "When a change to one of these settings is sent while the screen says this action is on offer (Lamba.action(key, { hide: false }), say while a game runs), Lamba asks on the phone that sent it: a big button (now) that sends and then does this action, and a quiet link (later) that only sends. {setting} in the title is the chosen choice's name",
+      "properties": {
+       "when": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 4,
+        "items": {
+         "type": "string",
+         "pattern": "^[a-z][a-z0-9-]{0,23}$"
+        }
+       },
+       "title": {
+        "type": "string",
+        "maxLength": 60,
+        "pattern": "^(?![\\s\\S]*[\\u2013\\u2014])(?![\\s\\S]*\\b[rR][aA][iI][nN][bB][oO][wW]\\b)[\\s\\S]*\\S[\\s\\S]*$",
+        "description": "Words people read: at most 60 characters, no en or em dash"
+       },
+       "sub": {
+        "type": "string",
+        "maxLength": 140,
+        "pattern": "^(?![\\s\\S]*[\\u2013\\u2014])(?![\\s\\S]*\\b[rR][aA][iI][nN][bB][oO][wW]\\b)[\\s\\S]*\\S[\\s\\S]*$",
+        "description": "Words people read: at most 140 characters, no en or em dash"
+       },
+       "now": {
+        "type": "string",
+        "maxLength": 20,
+        "pattern": "^(?![\\s\\S]*[\\u2013\\u2014])(?![\\s\\S]*\\b[rR][aA][iI][nN][bB][oO][wW]\\b)[\\s\\S]*\\S[\\s\\S]*$",
+        "description": "Words people read: at most 20 characters, no en or em dash"
+       },
+       "later": {
+        "type": "string",
+        "maxLength": 20,
+        "pattern": "^(?![\\s\\S]*[\\u2013\\u2014])(?![\\s\\S]*\\b[rR][aA][iI][nN][bB][oO][wW]\\b)[\\s\\S]*\\S[\\s\\S]*$",
+        "description": "Words people read: at most 20 characters, no en or em dash"
+       }
+      }
      }
     }
    }

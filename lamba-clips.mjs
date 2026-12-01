@@ -28,6 +28,7 @@
 // --script steps.json: a list played in a loop, for a session that shows the app at its best, e.g.
 //   [{ "phone": "g1", "tap": "#answer-2" }, { "wait": 900 }, { "phone": "g2", "tap": ".go" }, { "phone": "owner", "tap": "#next" }]
 //   phone: "g1", "g2", "g3" (Players) or "owner" (the Host); tap: a CSS selector on that phone's page; wait: milliseconds.
+//   { "phone": "g1" | "owner" | "tv", "eval": "js" } runs JavaScript in that page (tv: the screen page), for what a tap cannot do: steer a ship, jump to a later scene.
 //   Or an object { "setup": [steps run once before recording], "steps": [...], "once": true (play the steps once, then hold the last picture instead of looping) }.
 //   A step may also carry "upload": "path/to/file" (a file the tap's picker gets; the path is relative to where you run this) or "text": "typed into the tap's field".
 //   --tag later names a recording's clips <id>-later-screen and so on (a live scenario's rig.record). --kinds start,screen,host,player,together,moment records only those (default: all of them; the player clip only for an app with Players).
@@ -176,7 +177,15 @@ async function remoteStep(s) {
   const ok = await rf.evaluate(sel => { const e = document.querySelector(sel); if (!e || e.disabled || !e.getClientRects().length) return false; e.scrollIntoView({ block: "nearest", inline: "center" }); e.click(); return true; }, s.host).catch(() => false);
   if (ok) PRESSED.owner = (PRESSED.owner || 0) + 1; return ok;
 }
+// a step with "eval": JavaScript run inside a page of the app, for what a tap cannot do (steer a ship, jump to a later scene): { "phone": "g1" | "owner" | "tv", "eval": "window.__steer && __steer(0.4, 0.7)" }.
+// "tv" is the screen page. It counts as pressed when it does not throw and does not return false.
+async function evalStep(phones, main, s) {
+  const f = s.phone === "tv" ? await sealed(PAGE, "tv", "screen", 2000) : phones[s.phone || main]; if (!f) return false;
+  const r = await f.evaluate(src => { try { return (0, eval)(src) !== false; } catch (e) { return false; } }, String(s.eval)).catch(() => false);
+  if (r) PRESSED[s.phone || main] = (PRESSED[s.phone || main] || 0) + 1; return r;
+}
 async function pressStep(phones, main, s) {   // one step with a tap; true when pressed
+  if (s.eval) return evalStep(phones, main, s);
   if (s.host || s.rdump) return remoteStep(s);
   const who = s.phone || main, f = phones[who]; if (!f || !s.tap) return false;
   if (s.upload) PAGE.once("filechooser", fc => fc.setFiles(resolve(s.upload)).catch(() => {}));
@@ -202,6 +211,7 @@ async function play(phones, main, steps, ms, once) {
       const s = steps[i];
       if (s.wait) { await wait(Math.min(+s.wait || 0, end - Date.now())); continue; }
       if (s.host || s.rdump) { await remoteStep(s); await wait(250); continue; }
+      if (s.eval) { await evalStep(phones, main, s); await wait(120); continue; }
       const who = s.phone || main, f = phones[who]; if (!f || !s.tap) { await wait(100); continue; }   // a key not on that phone now is skipped at once, so one script covers every screen of the app
       if (who === main) { if (!await f.isVisible(s.tap).catch(() => false) || !await f.click(s.tap, { force: true, timeout: 1500 }).then(() => true, () => false)) { await wait(100); continue; } }
       else if (!await f.evaluate(PRESS_UNSEEN, s.tap).catch(() => false)) { await wait(100); continue; }
@@ -374,7 +384,7 @@ async function record(dir, base, browser, tmp) {
   }
   // settings of its own: the Host's drawer open at the first setting with pictures to choose, each choice sent to the screen
   const fields = (m.settings || {}).fields || {}, pick = q => q && q.setting && ["choice", "switch", "colour"].includes((fields[q.setting] || {}).type);
-  const g = ((m.settings || {}).groups || []).find(x => x && x.key && Array.isArray(x.parts) && x.parts.some(pick) && (!opt("--group") || x.key === opt("--group")));
+  const g = ((m.settings || {}).groups || []).find(x => x && x.key && x.players !== "own" && Array.isArray(x.parts) && x.parts.some(pick) && (!opt("--group") || x.key === opt("--group")));
   const wantHost = !ONE && (!want.length || want.includes("host") || want.includes("settings"));
   if (g && wantHost) {
     const part = g.parts.find(pick);
