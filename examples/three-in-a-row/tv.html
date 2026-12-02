@@ -14,8 +14,8 @@
     - The screen is the referee. A phone only asks: { type: "move", cell: 0..8 }. The screen checks it is that player's turn
       and the square is free, then changes the game, saves it in Lamba.store "game" (so a screen that restarts keeps the
       game, and the Host's phone follows it) and tells each player's phone with { type: "game", g, you }.
-    - { type: "again" } from a player starts a new game once a game is over. The Host starts one at any time with the
-      New game tile in the drawer (lamba.json actions): the screen hears { type: "action", key: "new" }.
+    - The Host's Start now, Pause / Resume, End game and Invite tiles are the kit's ("game" in lamba.json, LambaGameControls): this page
+      only says when a game is on (two Players seated) and freezes and ends when it is told. A game that is over shows for 6 seconds, then a new one starts.
       { type: "hi" } from a phone that just opened: the screen answers it with the game.
   Views: "screen" is the real screen and the only one that decides. "preview" (the copy on the Host's phone) and
   "picture" (the small pictures in the settings drawer) only draw.
@@ -52,6 +52,7 @@ svg path, svg circle { fill: none; stroke-width: 9; stroke-linecap: round; }
 </div>
 <p id="line"></p>
 <script src="../../shell/sdk/lamba.js"></script>
+<script src="../../shell/sdk/gamectl.js"></script>
 <script>
 (function () {
   "use strict";
@@ -96,9 +97,11 @@ svg path, svg circle { fill: none; stroke-width: 9; stroke-linecap: round; }
       $("cx").textContent = g.score.x; $("co").textContent = g.score.o;
       $("sx").className = "side" + (!g.won && g.turn === "x" ? " now" : ""); $("so").className = "side" + (!g.won && g.turn === "o" ? " now" : "");
       var seated = view === "picture" ? 2 : L.players.length;
-      $("line").textContent = g.won === "draw" ? "A draw. Tap Play again on a phone."
-        : g.won ? nameOf(g.won) + " wins. Tap Play again on a phone."
+      $("line").textContent = g.won === "draw" ? "A draw"
+        : g.won === "end" ? "Game over"
+        : g.won ? nameOf(g.won) + " wins"
         : seated < 2 && view !== "picture" ? (seated ? "Waiting for a second player" : "Two players, scan to join")
+        : !started ? "Get ready"
         : nameOf(g.turn) + (g.b === "---------" ? " starts" : "'s turn");
     }
 
@@ -107,15 +110,21 @@ svg path, svg circle { fill: none; stroke-width: 9; stroke-linecap: round; }
     function tell(only) {   // each seated player's phone hears the game, and which mark is theirs
       L.players.slice(0, 2).forEach(function (p, i) { if (!only || only === p.id) L.send({ type: "game", g: g, you: i ? "o" : "x" }, p.id); });
     }
-    function card() { L.joinCard({ show: L.players.length < 2, size: L.players.length ? "corner" : "full", line: "Scan to play" }); }
+    function card() { if (G) G.card({ size: L.players.length ? "corner" : "full", line: "Scan to play" }); }   // in the lobby and the results, big for a moment when the Host taps Invite
     function seats() {   // the players' names, kept with the game so the Host's phone shows them too
       var n = { x: L.players[0] ? L.players[0].name : "", o: L.players[1] ? L.players[1].name : "" };
       if (n.x !== g.names.x || n.o !== g.names.o) { g.names = n; save(); } else tell();
     }
+    // the Host's controls are the kit's (lamba.json "game"). This game starts by itself when two Players are seated, so its lobby is that: the kit only asks what state it is in
+    var paused = false, started = false, endedAt = 0, lobbyAt = 0, G = LambaGameControls.create(L, { needPlayers: false, whyNot: "Waiting for a second Player",
+      lobby: { state: function () { return { st: g.won ? "results" : started ? "game" : "lobby", n: 0, ready: [] }; },
+        startNow: function () { if (L.players.length < 2 || g.won || started) return false; started = true; draw(); return true; }, finish: function () { return false; } },
+      isPaused: function () { return paused; }, onPause: function () { paused = true; draw(); }, onResume: function () { paused = false; draw(); },
+      onEnd: function () { g.won = "end"; endedAt = Date.now(); save(); draw(); } });
     if (isTv) {
       L.on("move", function (m, from) {
         var s = seatOf(from), c = m.cell;
-        if (!s || g.won || g.turn !== s || L.players.length < 2) { tell(from); return; }   // not their turn: send them the game again
+        if (!s || g.won || paused || !started || g.turn !== s || L.players.length < 2) { tell(from); return; }   // not their turn: send them the game again
         if (typeof c !== "number" || c < 0 || c > 8 || c % 1 || g.b.charAt(c) !== "-") { tell(from); return; }
         g.b = g.b.substr(0, c) + s + g.b.substr(c + 1); last = c;
         var w = winner(g.b);
@@ -124,10 +133,13 @@ svg path, svg circle { fill: none; stroke-width: 9; stroke-linecap: round; }
         else { g.turn = s === "x" ? "o" : "x"; tick(); }
         save(); draw();
       });
-      L.on("again", function (m, from) { if (g.won && seatOf(from)) { g = fresh(g); last = -1; save(); draw(); } });   // a player, once the game is over
-      L.on("action", function (m) { if (m.key === "new") { g = fresh(g); last = -1; save(); draw(); } });   // the Host's New game tile, at any time
+      setInterval(function () {   // a game that is over shows for 6 seconds (the results), then the lobby; two seated Players start by themselves after 4 seconds of it
+        if (g.won && !endedAt) endedAt = Date.now();
+        if (g.won && Date.now() - endedAt > 6000) { g = fresh(g); last = -1; endedAt = 0; started = false; lobbyAt = Date.now(); save(); draw(); G.refresh(); }
+        if (!started && !g.won && L.players.length >= 2 && Date.now() - lobbyAt > 4000) { started = true; draw(); G.refresh(); }
+      }, 400);
       L.on("hi", function (m, from) { tell(from); });
-      L.onPlayers(function () { seats(); card(); draw(); });
+      L.onPlayers(function () { if (L.players.length < 2) started = false; seats(); card(); draw(); G.refresh(); });
       seats(); card();
     } else {
       L.store.on(function (k, v) { if (k === "game" && v) { var was = g.b; g = v; last = -1; for (var i = 0; i < 9; i++) if (was.charAt(i) !== v.b.charAt(i)) last = i; draw(); } });

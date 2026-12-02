@@ -416,6 +416,25 @@
    },
    "description": "A party game with Ready: the first Player to tap Ready starts a countdown (10 seconds), everyone Ready starts at once, latecomers wait for the next round, results then the lobby. The screen page runs it with LambaLobby (../../shell/sdk/lobby.js)"
   },
+  "game": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "lobby": {
+     "type": "integer",
+     "minimum": 3,
+     "maximum": 30,
+     "default": 10,
+     "description": "Seconds of the Ready countdown"
+    },
+    "playersEnd": {
+     "type": "boolean",
+     "default": true,
+     "description": "true: Players get End game too (with a confirm)"
+    }
+   },
+   "description": "A game with Players: Lamba gives the Host Start now, Pause / Resume, End game and Invite (the same words in every game) and the Ready lobby. Required for a game (category games, or a lobby). The screen page drives it with LambaGameControls (../../shell/sdk/gamectl.js) and only handles start, pause, resume and end. Replaces lobby"
+  },
   "controls": {
    "type": "object",
    "required": [
@@ -620,7 +639,7 @@
        "title"
       ],
       "additionalProperties": false,
-      "description": "Lamba's own sheet asks before a Player's tap sends it: a big action button and a quiet cancel link",
+      "description": "Lamba's own sheet asks before the Host's tap (and a Player's, when \"players\": true) sends it: a big action button and a quiet cancel link",
       "properties": {
        "title": {
         "type": "string",

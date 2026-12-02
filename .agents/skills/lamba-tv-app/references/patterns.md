@@ -248,6 +248,24 @@ function frame(dt) {
 }
 ```
 
+## A game: the Host's four tiles (lamba.json "game", screen, Host's copy and phone)
+
+Every game gives the Host Start now, Pause / Resume, End game and Invite, and a Player End game (with a confirm). Add `"game": { "lobby": 10, "playersEnd": true }` to lamba.json and never declare your own start, pause, end or invite action. Then:
+
+```html
+<script src="../../shell/sdk/lobby.js"></script><script src="../../shell/sdk/gamectl.js"></script>   <!-- phone.html needs only gamectl.js -->
+```
+```js
+var G = LambaGameControls.create(L, { seconds: 10,
+  onStart: function (ids) { startRound(ids); },          // the Ready Players (or everyone, on Start now)
+  onPause: function () { frozen = true; }, onResume: function () { frozen = false; },   // also: if (G.paused()) return; in your frame loop
+  onEnd: function (by) { /* the game was ended */ },
+  onResults: function () { showResults(); },            // after G.finish() or End game
+  onLobby: function () { showLobby(); } });              // joining is open again
+G.card({ size: "corner", side: "right", line: "Scan to play" });   // instead of L.joinCard
+// when your game is over by itself: G.finish();   on the Player's phone.html: LambaGameControls.create(L, {});
+```
+
 ## A party game: rounds, points, swipe, trace, still (screen and phone)
 
 ```js

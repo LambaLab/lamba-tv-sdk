@@ -78,13 +78,10 @@
   "sound"
  ],
  "outside": [],
- "actions": [
-  {
-   "key": "new",
-   "label": "New game",
-   "icon": "pictures/new.svg"
-  }
- ],
+ "game": {
+  "lobby": 10,
+  "playersEnd": true
+ },
  "settings": {
   "fields": {
    "look": {

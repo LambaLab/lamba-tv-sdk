@@ -9,8 +9,8 @@
 <!--
   Three in a row on a Player's phone (view "guest", the whole phone): a remote with nine keys, low where the thumb rests.
   At the top, your mark and whose turn it is. A press sends { type: "move", cell }; the screen decides and answers with
-  { type: "game", g, you }. Once a game is over, Play again. The Host starts a new game with the New game tile in the
-  drawer (lamba.json actions), never on a page of its own.
+  { type: "game", g, you }. A game that is over shows for a few seconds, then a new one starts by itself. Start now, Pause, End game and Invite
+  are the kit's tiles (lamba.json "game", LambaGameControls), never a page of our own.
 -->
 <style>
 .l-remote { --l-remote: #14163a; --l-remote-hi: #2c3180; --l-key: #2b2f6b; --l-key-hi: #3a3f8f; --l-key-edge: #0d0f2a; --l-key-ink: #f5f5f7; }
@@ -23,7 +23,6 @@
 .x path, .o circle { fill: none; stroke-width: 11; stroke-linecap: round; }
 .x { stroke: #ffd36e; } .o { stroke: #8fd3ff; }
 .win .x { stroke: #c98a00; } .win .o { stroke: #1f7fc0; }
-.again { width: 100%; max-width: 380px; margin: 0 auto; min-height: 64px; --l-key: #f5f5f7; --l-key-hi: #fff; --l-key-edge: #9a9ab0; --l-key-ink: #14163a; font-size: 18px; }
 .l-remote-foot { min-height: 64px; display: grid; place-items: center; margin-top: 12px; }
 </style>
 </head>
@@ -31,10 +30,11 @@
 <main class="l-remote" id="remote">
   <header class="l-remote-top"><span class="l-remote-who" id="who">You</span><p class="l-remote-say" id="status" role="status">Joining the game</p></header>
   <div class="l-remote-main"><div class="board" id="grid" role="group" aria-label="The board"></div></div>
-  <div class="l-remote-foot"><button type="button" class="l-key again" id="again" hidden>Play again</button><span id="hint"></span></div>
+  <div class="l-remote-foot"><span id="hint"></span></div>
 </main>
 <script src="../../shell/sdk/lamba.js"></script>
 <script src="../../shell/sdk/ui.js"></script>
+<script src="../../shell/sdk/gamectl.js"></script>
 <script>
 (function () {
   "use strict";
@@ -52,13 +52,14 @@
       (function (b, c) { LambaUI.press(b, function () { L.send({ type: "move", cell: c }); }); })(b, i);
       $("grid").appendChild(b);
     }
-    LambaUI.press($("again"), function () { L.send({ type: "again" }); });
+    LambaGameControls.create(L, {});   // the kit's game controls: "Paused" over the page, and this Player's End game tile
     function draw() {
       var ready = g && g.names.x && g.names.o, mine = ready && !g.won && g.turn === you;
       if (you) $("remote").style.setProperty("--l-me", COLOUR[you]);
       $("status").textContent = !g ? "Joining the game"
         : !ready ? "Waiting for a second player"
         : g.won === "draw" ? "A draw"
+        : g.won === "end" ? "Game over"
         : g.won ? (g.won === you ? "You win" : nameOf(g, g.won) + " wins")
         : mine ? "Your turn" : nameOf(g, g.turn) + "'s turn";
       [].forEach.call($("grid").children, function (b, i) {
@@ -67,7 +68,6 @@
         b.disabled = !mine || s !== "-";
         b.className = "l-key" + (s !== "-" ? " mine" : "") + (g && g.line && g.line.indexOf(i) > -1 ? " win" : "");
       });
-      $("again").hidden = !(g && g.won);
       $("hint").textContent = g && g.won ? "" : you ? "You play " + you.toUpperCase() : "";
     }
     L.on("game", function (m) { g = m.g; you = m.you; draw(); });

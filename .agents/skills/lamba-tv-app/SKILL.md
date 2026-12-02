@@ -27,6 +27,7 @@ download is the last resort, only if every way to connect fails, and then you ex
    (everyone, families, or made for kids), public on Lamba or private to their organization, its name, and whether
    Players join from their phones and how many. Then never ask these again; AGENTS.md ("Ask first") says
    what each answer sets. One app, one function: decide the rest yourself in the calm Lamba way and say what you chose.
+   A game (Players, rounds, a winner) also gets the `game` block in lamba.json (`"game": { "lobby": 10, "playersEnd": true }`) and `LambaGameControls` (`references/patterns.md`, "A game: the Host's four tiles"): Start now, Pause / Resume, End game and Invite are never your own buttons.
 2. **Read** `lamba_rules`, and `lamba_docs` for each SDK call you use (or `references/patterns.md` here, and
    https://lamba.tv/devs/llms-full.txt). Types: `lamba.d.ts`. lamba.json: `lamba.schema.json`. No
    `lamba-check.mjs` or `lamba-test.mjs` next to the app? Get the kit first, as the start guide says. Inside the developer's

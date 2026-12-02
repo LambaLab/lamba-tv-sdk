@@ -6254,6 +6254,7 @@ function checkRules(m, dir) {
     else say("inside must be a picture file or { by: <setting>, pictures: { choice: file } }");
   }
   checkLobby(m, say);
+  checkGame(m, say);
   checkControls(m, say);
   checkSettings(withControls(m), dir, say, str, file);
   checkMoney(m, say, str);
@@ -6349,6 +6350,38 @@ function checkMoney(m, say, str) {
   if (Array.isArray(m.outside)) m.outside.forEach(o => { const h = String(o || "").replace(/^https:\/\//i, "").replace(/:\d+$/, ""); if (PAY_HOSTS.test(h)) say("outside: " + o + " takes payments; Lamba sells for every app (price, subscription, products and Lamba.buy)"); });
 }
 
+// ---- Game controls (Nagi, 2026-12-02): in EVERY game the Host has Start now, Pause / Resume, End game and Invite, and they work ----
+// "game": { "lobby": 10, "playersEnd": true } in lamba.json gives the app the four tiles, in this order, the same words in every game; the screen page drives
+// them with LambaGameControls (shell/sdk/gamectl.js) and only handles events. Icons are "game:<name>": Lamba draws them (shell/pictures/game/<name>.svg).
+const GAME_KEYS = ["start", "pause", "end", "invite"];
+const gameActions = g => [
+  { key: "start", label: "Start now", icon: "game:start" },
+  { key: "pause", label: "Pause", icon: "game:pause" },
+  { key: "end", label: "End game", icon: "game:end", hostConfirm: true, players: g && g.playersEnd === false ? undefined : true,
+    confirm: { title: "End the game for everyone?", sub: "Everyone sees the results, then the lobby", action: "End game", cancel: "Keep playing", danger: true } },
+  { key: "invite", label: "Invite", icon: "game:invite" }
+].map(a => { if (a.players === undefined) delete a.players; return a; });
+function withGame(m) {
+  if (!m || !m.game || typeof m.game !== "object" || m.game.made === true) return m;
+  const out = JSON.parse(JSON.stringify(m));
+  out.actions = gameActions(m.game).concat((m.actions || []).filter(a => a && !GAME_KEYS.includes(a.key)));
+  out.game.made = true;
+  if (!out.lobby) out.lobby = { countdown: m.game.lobby === undefined ? 10 : m.game.lobby };
+  return out;
+}
+function checkGame(m, say) {
+  const needs = m.guests === true && (m.players || {}).max >= 2 && (m.category === "games" || m.lobby !== undefined);
+  if (m.game === undefined) { if (needs) say("a game with Players needs the game controls: add \"game\": { \"lobby\": 10, \"playersEnd\": true } to lamba.json. Lamba then gives the Host Start now, Pause / Resume, End game and Invite, the same in every game (docs/sdk/DESIGN.md, Game controls), and your screen page only handles the events with LambaGameControls (shell/sdk/gamectl.js)"); return; }
+  const g = m.game;
+  if (!g || typeof g !== "object" || Array.isArray(g)) { say("game must be { \"lobby\": 10, \"playersEnd\": true }"); return; }
+  Object.keys(g).forEach(k => { if (k !== "lobby" && k !== "playersEnd") say("game." + k + " is not a thing (only lobby and playersEnd)"); });
+  if (g.lobby !== undefined && !(Number.isInteger(g.lobby) && g.lobby >= 3 && g.lobby <= 30)) say("game.lobby must be a whole number of seconds, 3 to 30");
+  if (g.playersEnd !== undefined && typeof g.playersEnd !== "boolean") say("game.playersEnd must be true or false");
+  if (m.guests !== true) say("game needs guests true (Players tap Ready on their phones)");
+  if (m.lobby !== undefined) say("lobby is part of game now: use game.lobby (seconds) and delete lobby");
+  (m.actions || []).forEach((a, i) => { if (a && GAME_KEYS.includes(a.key)) say("actions[" + i + "]: the game block already gives the Host \"" + a.key + "\" (Start now, Pause, End game, Invite): delete your own"); });
+}
+
 const ACTIONS_MAX = 5;
 function checkActions(m, dir, say, str, file) {
   const A = m.actions;
@@ -6368,7 +6401,6 @@ function checkActions(m, dir, say, str, file) {
     if (a.confirm !== undefined) {
       if (!a.confirm || typeof a.confirm !== "object" || Array.isArray(a.confirm)) say(w + ".confirm must be { title, action }");
       else { str(a.confirm.title, 60, w + ".confirm.title"); for (const k of ["sub", "action", "cancel"]) if (a.confirm[k] !== undefined) str(a.confirm[k], k === "sub" ? 140 : 20, w + ".confirm." + k); }
-      if (a.players !== true) say(w + ".confirm asks before a Player's tap: it needs \"players\": true");
     }
     if (a.ask !== undefined) {
       if (!a.ask || typeof a.ask !== "object" || Array.isArray(a.ask)) say(w + ".ask must be { when, title }");
@@ -6556,7 +6588,7 @@ const partKeys = p => !p || typeof p !== "object" ? [] : Array.isArray(p.photos)
 // a what's new note as the server keeps it: no HTML, no dashes, one line, 300 characters at most
 const cleanNew = t => String(t == null ? "" : t).replace(/<[^>]*>/g, " ").replace(/[<>]/g, "").replace(/\s*[\u2013\u2014]\s*/g, ", ").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
 function registryEntry(m0) {
-  const m = withControls(m0);
+  const m = withGame(withControls(m0));
   const e = JSON.parse(JSON.stringify(m));   // controls: the Host's "Play with" and each Player's "How I play" are ordinary settings from here on
   delete e.lamba; delete e.$schema;
   e.askName = m.askName === true;
@@ -6604,7 +6636,7 @@ const fixHint = p => /phone design: .*(Send|Undo)/.test(p) ? "Delete your Send, 
   : /hidden file|kind of file|file names may|leaves the app|backslash|top of a disk/.test(p) ? "Rename or remove that file."
   : "";
 
-return { CLIPS_MIN, CLIP_ROLES, ROLE_WORDS, ROLE_NAMES, clipRole, clipRolesMissing, MANIFEST_VERSION, ID, NAME_MAX, nameProblem, HOST_KEYS, TYPES, PERMISSIONS, AGES, CATEGORIES, SHELVES, FOR_PLAYERS, HOST_PARTS, CONTROL_WAYS, CONTROL_KEYS, waysOf, withControls, HOST_GROUPS, inside, checkRules, PRICE_TIERS, TRIAL_MAX, PREVIEW_MODES, PRODUCTS_MAX, PAY_HOSTS, paidOf, kidsOf, money, split, payOf, priceLabel, ACTIONS_MAX, partKeys, cleanNew, registryEntry, fixHint };
+return { CLIPS_MIN, CLIP_ROLES, ROLE_WORDS, ROLE_NAMES, clipRole, clipRolesMissing, MANIFEST_VERSION, ID, NAME_MAX, nameProblem, HOST_KEYS, TYPES, PERMISSIONS, AGES, CATEGORIES, SHELVES, FOR_PLAYERS, HOST_PARTS, CONTROL_WAYS, CONTROL_KEYS, waysOf, withControls, HOST_GROUPS, inside, checkRules, PRICE_TIERS, TRIAL_MAX, PREVIEW_MODES, PRODUCTS_MAX, PAY_HOSTS, paidOf, kidsOf, money, split, payOf, priceLabel, GAME_KEYS, gameActions, withGame, ACTIONS_MAX, partKeys, cleanNew, registryEntry, fixHint };
 })();
 
 // ---- tools/sdk_perf.mjs ----
@@ -7208,6 +7240,15 @@ function startRule(m, warnings, pages, text) {
   if (!/(?<![.\w])ready(?![\w(])|>\s*(start|begin|play)( game)?\s*<|["'](start|begin|play)( game)?["']/i.test(html)) warnings.push("lamba.json: only the Host's \"" + m.actions.find(a => a && /^(start|begin|play)/i.test(a.key)).key + "\" action starts the game, and no Player's phone page has a Ready button. A party game starts when every Player has pressed Ready (one Player plays alone, a practice game); the Host's Start is only a shortcut.");
 }
 
+// ---- game controls (Nagi, 2026-12-02): every game gives the Host Start now, Pause / Resume, End game and Invite through the "game" block ----
+// A game without the block: its Players are two or more, and its screen page keeps a winner, a game over, a new game or uses the kit's game pieces. (A category "games" or a lobby is caught by checkRules.)
+function gameBlockRule(m, say, text, scriptsOf, where, has) {
+  if (m.game !== undefined || m.guests !== true || !((m.players || {}).max >= 2)) return;
+  const tv = m.screens && m.screens.tv, th = tv ? text(tv) : null; if (th === null || th === undefined) return;
+  const { inline, srcs } = scriptsOf(th), code = th + "\n" + inline.join("\n") + "\n" + srcs.map(x => where(tv, x)).filter(f => f && f.indexOf("@sdk/") !== 0 && has.has(f)).map(f => text(f) || "").join("\n");
+  if (/\bLambaLobby\b|\bLambaArcade\b|\bLambaGame\b|\b(game over|play again|new game|you win|wins!?["'<.])/i.test(code)) say("this is a game with Players, so the Host needs Start now, Pause / Resume, End game and Invite, the same in every game: add \"game\": { \"lobby\": 10, \"playersEnd\": true } to lamba.json and drive them with LambaGameControls (<script src=\"../../shell/sdk/gamectl.js\">, docs/sdk/DESIGN.md, Game controls). The screen page only handles start, pause, resume and end");
+}
+
 // ---- game controls (docs/sdk/DESIGN.md, "Game controls, one rule" and "Players can pause"), cheap signals only ----
 // 1. a greyed action tile: Lamba.action(key, { off: ... }) on the screen page; show only what fits now with { hide }
 // 2. a game with rounds (an "end" or "pause" action for the Host) whose Player page has no pause of its own
@@ -7316,7 +7357,7 @@ function phoneDesign(src, f, error, warn) {
   }
   if (head || hdr) W("a heading or title at the top (" + (head ? "<" + head.tag + ">" : "<header>") + "). Nothing goes at the top: Lamba's own bar names the app and the Player.");
   if (corner) W("a profile or name corner (class \"" + corner.cls.find(c => !/^l-/.test(c)) + "\"). Lamba shows who you are; leave it out.");
-  const ownHead = els.find(e => !isL(e) && (e.tag === "button" || e.tag === "a" || e.role === "button") && /^(done|back|leave|exit|easier to see|invite( a friend)?)$/i.test((e.label || "").trim()));
+  const ownHead = els.find(e => !isL(e) && (e.tag === "button" || e.tag === "a" || e.role === "button") && /^(done|back|leave|exit|easier to see|invite( a friend)?)$/i.test((e.label || "").trim()) && !(/invite/i.test(e.label) && /\b(?:Lamba|L)\.invite\s*\(/.test(code)));   // (an "Invite a friend" link that calls Lamba.invite() is Lamba's own Invite, drawn low on the page: fine)
   // a button of its own for an option (Change animal, Pick a colour, Settings, Options): a Player's remote has only the game's own controls;
   // every option is a tile in the sheet, "players": "own" for what each Player keeps (docs/sdk/MANIFEST.md, "Each Player's own settings")
   const OPTWORD = /^(change|pick|choose|select|switch|set|edit|customi[sz]e|new)\s+(my |your |the |an? )?(animal|colou?r|avatar|character|name|hand|mode|level|difficulty|speed|skin|theme|team|look|style|language|options?|settings?)\b|^(settings?|options?|preferences|customi[sz]e|menu)$/i;
@@ -7612,6 +7653,7 @@ function checkFiles(o) {
     if (!srcs.some(s => /(^|\/)shell\/sdk\/lamba\.js$/.test(s))) say(p + ": does not load ../../shell/sdk/lamba.js");
     // 4b. the game kit (2026-11-23): LambaGame needs game.js, LambaUI.swipe and LambaUI.trace need ui.js
     { const code = inline.join("\n") + srcs.map(s => { const f = allowedRef(p, s) ? where(p, s) : null; return f && has.has(f) ? text(f) : ""; }).join("\n");
+      if (/\bLambaGameControls\b/.test(code) && !srcs.some(s => /(^|\/)shell\/sdk\/gamectl\.js$/.test(s)) && !/LambaGameControls\s*=/.test(code)) say(p + ": uses LambaGameControls but does not load ../../shell/sdk/gamectl.js");
       if (/\bLambaGame\b/.test(code) && !srcs.some(s => /(^|\/)shell\/sdk\/game\.js$/.test(s)) && !/LambaGame\s*=/.test(code)) say(p + ": uses LambaGame but does not load ../../shell/sdk/game.js");
       if (/\bLambaLobby\b/.test(code) && !srcs.some(s => /(^|\/)shell\/sdk\/lobby\.js$/.test(s)) && !/LambaLobby\s*=/.test(code)) say(p + ": uses LambaLobby but does not load ../../shell/sdk/lobby.js");
       if (/\bLambaArcade\b/.test(code) && !srcs.some(s => /(^|\/)shell\/sdk\/arcade\.js$/.test(s)) && !/LambaArcade\s*=/.test(code)) say(p + ": uses LambaArcade but does not load ../../shell/sdk/arcade.js");
@@ -7722,6 +7764,7 @@ function checkFiles(o) {
   hostCameraView(m, say, warnings, text, scriptsOf, where, has);
   playWays(m, warnings);
   askNameRule(m, warnings, pages, text, scriptsOf, where, has);
+  gameBlockRule(m, say, text, scriptsOf, where, has);
   startRule(m, warnings, pages, text);
   controlsRule(m, warnings, pages, text, scriptsOf, where, has);
   sheetRule(m, warnings, pages, text, scriptsOf, where, has);

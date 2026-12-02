@@ -434,6 +434,10 @@ declare var LambaArcade: {
   guard(o?: { flash?: number; safe?: number }): { hit(): boolean; update(dt: number): any; flashing(): boolean; isSafe(): boolean; left(): number; fraction(): number; reset(): any };
   /** Draws the safe bubble: a glow in a colour and a ring that drains (fraction 1 to 0). */
   bubble(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, colour: string, fraction: number): void;
+  /** Homing movement: steers o.vx, o.vy toward the target at speed, turning at turn a second; call it every step with the target's current place. Returns the distance left. */
+  seek(o: { x: number; y: number; vx?: number; vy?: number }, target: { x: number; y: number }, speed: number, turn?: number, dt?: number): number;
+  /** Reports a target that stays put: update(x, y, dt) is true once it has stayed inside radius for time seconds (so no corner is a safe place to hide). */
+  camper(o?: { radius?: number; time?: number }): { update(x: number, y: number, dt: number): boolean; stillFor(): number; camping(): boolean; reset(): any };
   screens(o: { [name: string]: (from: string) => void }): { go(name: string): any; is(name: string): boolean; get(): string; on(fn: (name: string, from: string) => void): any };
   score(o?: { onChange?(score: number, added: number): void }): { add(n: number): number; get(): number; set(n: number): void; reset(): void; best(): number };
 };
@@ -529,7 +533,11 @@ interface LambaFloorPerson {
   /** at most 2 */
   feet: LambaFloorFoot[];
 }
-interface LambaFloorFrame { t: number; people: LambaFloorPerson[]; cameraMoved: boolean; /** Lamba's own time for this frame, ms */ ms?: number; /** how steeply the phone looks down, degrees below the horizon, from its gravity sensor (null when not known): feed it to Lamba.floor.ground.update */ tilt?: number | null }
+/** where the camera's picture sits in the screen page (screen page frames only): the room picture fills the screen, so a portrait phone's picture is taller than the page (y negative, h above 1). Give it to `Lamba.floor.ground.update(tilt, now, frame.view)`. */
+interface LambaFloorView { x: number; y: number; w: number; h: number; aspect: number }
+/** The real floor in the camera's picture, found by Lamba by itself at the start and again when the camera moves (docs/sdk/SENSORS.md "The floor area"). On the screen page `mask` is already laid out in YOUR page. */
+interface LambaFloorArea { /** a scan is running now: show a sweep, keep the old mask */ scanning: boolean; /** at least one scan has finished */ known: boolean; /** a floor is in view; false: draw no floor ("Point the camera at the floor") */ found: boolean; /** the first floor row of the camera's picture, 0..1 */ top: number; /** the grid (96 x 54) */ w: number; h: number; /** w * h cells, 1 = floor (screen page: in your page, mirrored, 0 outside the picture) */ mask: Uint8Array; view: LambaFloorView | null }
+interface LambaFloorFrame { view?: LambaFloorView | null; t: number; people: LambaFloorPerson[]; cameraMoved: boolean; /** Lamba's own time for this frame, ms */ ms?: number; /** how steeply the phone looks down, degrees below the horizon, from its gravity sensor (null when not known): feed it to Lamba.floor.ground.update */ tilt?: number | null }
 /** Floor tracking (docs/sdk/SENSORS.md, "Floor tracking"): a phone propped high looks down at the floor; Lamba finds the people on it and each one's feet, and cuts their real legs and feet out of the picture. Your page gets numbers and Lamba's cutout canvas, never a pixel. The plain library (tests, lab/floor-lab/, Lamba's own host). An app uses `Lamba.floor` (LambaFloorKit). */
 interface LambaFloorSession {
   /** Every frame (about 15 to 30 a second): who is on the floor and where their feet are. Returns a function that stops listening. */
@@ -571,7 +579,7 @@ interface LambaFloorKit {
   on(name: "state", fn: (state: "loading" | "running" | "stopped" | "denied" | "nocam" | "error") => void): () => void;
   /** true while the people show on the screen (Lamba's cutout is drawn and fresh), false when not */
   on(name: "cutout", fn: (showing: boolean) => void): () => void;
-  readonly state: string; readonly camera: "front" | "back"; readonly ready: boolean; readonly latest: LambaFloorFrame | null; readonly cutout: boolean;
+  readonly state: string; readonly camera: "front" | "back"; readonly ready: boolean; readonly latest: LambaFloorFrame | null; readonly cutout: boolean; /** the real floor in the picture (null until the first scan); hear changes with on("floorArea") */ readonly floorArea: LambaFloorArea | null;
   /** The floor in the camera's picture (shell/sdk/floor-ground.js; load it with `<script src="../../shell/sdk/floor-ground.js">`): the horizon from the phone's tilt, picture point to floor point in metres and back. See `LambaFloorGround`. */
   readonly ground: LambaFloorGround;
   /** The Host's phone, view "camera": open the camera (Lamba asks "Use your camera?" once; the back camera by default) and start. Resolves when it runs; rejects when denied or there is no camera. Call scan() next. A stop keeps the floor model, so a start on the same camera needs no new scan (`ready`). `room: true` (with `frame: "person"` or `"full"`): the colour half of the picture the screen gets is the camera's WHOLE picture (the real room), not only the people; the screen draws it under your page (your page and its body must be see-through) and the people's cutout stays above your page, so you can draw on the real floor, like a projector, and never cover a Player. Same bitrate tiers; the room picture goes only to the screen in that room, as the cutout does. */
@@ -884,7 +892,9 @@ interface LambaSDK {
   /** from: the sender (a person with two devices is one id); info: null, or { device, kind } when it came from that person's other device. */
   on(type: string, fn: (msg: LambaMessage, from: string, info: { device: string; kind: "phone" | "computer" } | null) => void): LambaSDK;
   /** Screen: what an action's tile says now (Start becomes Pause): label (24 at most), icon (an SVG in the app's folder), off (greyed). The Host's phone reads it from its copy of the screen. */
+  /** The Host's phone hears this ONLY from the screen page's copy (view "preview"), never from the real screen: call it on both views. */
   action(key: string, state: { label?: string; icon?: string; off?: boolean | string; hide?: boolean }): LambaSDK;
+  /** Like action(): only the copy on the Host's phone is heard. Answer on both views. */
   acted(key: string, result: true | string): LambaSDK;
   /** Phones: { name } the person chose, never an email. null on the screen or when no name was given. */
   me(): { name: string; as?: string } | null;
@@ -945,6 +955,8 @@ interface LambaSDK {
   colours(c: { board?: string; ink?: string }): LambaSDK;
   /** Part, guest: ask the host to put this app on the screen. */
   show(): LambaSDK;
+  /** Host's phone: open Lamba's own Share. A Player's phone: Lamba's own "Invite a friend" (the room's short link, lamba.tv/<6 digits>, joins as a Player). From a game's Invite tile, call it from the screen page's copy right after the tap. */
+  invite(): LambaSDK;
   /** Part: open a group of the settings drawer (and one of its parts); "" goes back to the tiles. */
   open(group: string, part?: string, data?: unknown): LambaSDK;
   /** Part: the small note Lamba.open(group, part, data) passed when this part was opened that way (a tap on a widget in the copy of the screen). */
@@ -1057,7 +1069,13 @@ interface LambaFloorGround {
 }
 interface LambaFloorGroundView {
   /** Feed the frame's `tilt` and the time (ms) on every frame: it is clamped and glides slowly (about 2 seconds), the first one is taken at once; null or missing keeps the last. */
-  update(tilt: number | null | undefined, nowMs: number): LambaFloorGroundView;
+  update(tilt: number | null | undefined, nowMs: number, view?: LambaFloorView | null): LambaFloorGroundView;
+  /** false when the tilt says the camera looks up so far that no floor is in the picture (a phone leaning back on a desk): draw no floor */
+  seen(): boolean;
+  /** no tilt (the sensor was not allowed)? set it at once from a horizon row you know (a PICTURE row, e.g. a little above floorArea.top) */
+  fromHorizon(v: number): LambaFloorGroundView;
+  /** where the picture sits in your page now (set by update's view) */
+  view(): LambaFloorView;
   /** the horizon's row in the picture, 0 (top) to 1 (bottom), always between horizonMin and horizonMax */
   horizon(): number;
   /** the smoothed, clamped tilt in degrees below the horizon */
