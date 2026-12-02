@@ -291,7 +291,11 @@ interface LambaClip { play(): void; pause(): void; stop(): void;
   /** How loud it is now, 0 to 1 (the proof that sound really plays). */
   level(): number;
   stats(): { sound: "none" | "loading" | "ready" | "failed"; ready: boolean; ctx?: string; starts?: number; drift?: number } }
-interface LambaClipOptions { film: string; sound?: string; onready?: () => void; onend?: () => void; onfail?: (why: string) => void; onframe?: () => void; autoplay?: boolean }
+interface LambaClipOptions { film: string; sound?: string; onready?: () => void; onend?: () => void; onfail?: (why: string) => void; onframe?: () => void; autoplay?: boolean;
+  /** The clip as JPEG pictures (name.seq.json, see lamba-film.mjs --seq), for screens that copy a film to the page slowly (an Android TV browser); true: the one next to the film. */
+  seq?: string | boolean;
+  /** false: on such a screen the film is never tried (the pictures, else onfail at once). */
+  filmOnTv?: boolean }
 interface LambaFilm { play(): void; pause(): void; stop(): void;
   /** Another recording on the same canvas: it starts fresh at the best quality for the screen. fps and minQuality carry over unless given. */
   load(url: string, opts?: Pick<LambaFilmOptions, "low" | "seq" | "films" | "fps" | "minQuality">): void }
